@@ -1,5 +1,8 @@
+import 'dotenv/config';
 import express from 'express';
 import path from 'path';
+import { randomBytes, scryptSync, timingSafeEqual } from 'crypto';
+import { Pool } from 'pg';
 import { createServer as createViteServer } from 'vite';
 import {
   INITIAL_PRODUCTS,
@@ -32,7 +35,226 @@ let ordersData: Order[] = [...INITIAL_ORDERS];
 let mediaData: MediaAsset[] = [...INITIAL_MEDIA_ASSETS];
 let settingsData: PlatformSettings = { ...DEFAULT_SETTINGS };
 
+interface CustomerRecord {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+}
+
+interface AdminAuthRecord {
+  email: string;
+  emailHash: string;
+  hash: string;
+  salt: string;
+  iterations: number;
+  createdAt: string;
+}
+
+const customerMemoryStore: CustomerRecord[] = [];
+const adminAuthMemoryStore: AdminAuthRecord[] = [];
+const customerPool = process.env.DATABASE_URL || process.env.PGHOST ? new Pool({
+  connectionString: process.env.DATABASE_URL,
+  host: process.env.PGHOST,
+  port: process.env.PGPORT ? Number(process.env.PGPORT) : undefined,
+  user: process.env.PGUSER,
+  password: process.env.PGPASSWORD,
+  database: process.env.PGDATABASE,
+}) : null;
+
+function hashPassword(password: string): string {
+  const salt = randomBytes(16).toString('hex');
+  const derived = scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password: string, storedHash: string): boolean {
+  const [salt, hash] = storedHash.split(':');
+  if (!salt || !hash) return false;
+  const derived = scryptSync(password, salt, 64).toString('hex');
+  const storedBuffer = Buffer.from(hash, 'hex');
+  const derivedBuffer = Buffer.from(derived, 'hex');
+  try {
+    return timingSafeEqual(storedBuffer, derivedBuffer);
+  } catch {
+    return false;
+  }
+}
+
+function normalizeAdminEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function normalizeAdminPasscode(passcode: string): string {
+  return passcode.trim();
+}
+
+function sha256Hex(value: string): string {
+  return require('crypto').createHash('sha256').update(value).digest('hex');
+}
+
+function deriveCredentialHash(email: string, passcode: string, salt: string, iterations: number): string {
+  const normalizedEmail = normalizeAdminEmail(email);
+  const normalizedPasscode = normalizeAdminPasscode(passcode);
+  const passwordBuffer = Buffer.from(`${normalizedEmail}:${normalizedPasscode}`, 'utf8');
+  const saltBuffer = Buffer.from(salt.match(/.{1,2}/g)?.map((chunk) => parseInt(chunk, 16)) || []);
+  return require('crypto').pbkdf2Sync(passwordBuffer, saltBuffer, iterations, 32, 'sha256').toString('hex');
+}
+
+function createAdminSalt(): string {
+  return randomBytes(16).toString('hex');
+}
+
+async function initializeCustomerStore() {
+  if (!customerPool) return;
+  try {
+    await customerPool.query(`
+      CREATE TABLE IF NOT EXISTS customers (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT NOW()
+      )
+    `);
+    await customerPool.query(`
+      CREATE TABLE IF NOT EXISTS admin_credentials (
+        id SERIAL PRIMARY KEY,
+        email TEXT UNIQUE NOT NULL,
+        email_hash TEXT NOT NULL,
+        hash TEXT NOT NULL,
+        salt TEXT NOT NULL,
+        iterations INT NOT NULL,
+        created_at TIMESTAMP DEFAULT NOW()
+      )
+    `);
+  } catch {
+    // Fall back to in-memory storage if PostgreSQL is unavailable.
+  }
+}
+
+async function findCustomerByEmail(email: string) {
+  const normalizedEmail = email.trim().toLowerCase();
+  if (customerPool) {
+    try {
+      const result = await customerPool.query('SELECT id, name, email, password_hash FROM customers WHERE email = $1', [normalizedEmail]);
+      if (result.rows[0]) {
+        return {
+          id: String(result.rows[0].id),
+          name: result.rows[0].name,
+          email: result.rows[0].email,
+          passwordHash: result.rows[0].password_hash,
+        } as CustomerRecord;
+      }
+    } catch {
+      // Ignore and fall back to memory store.
+    }
+  }
+
+  return customerMemoryStore.find((user) => user.email === normalizedEmail) || null;
+}
+
+async function saveCustomer(user: CustomerRecord) {
+  if (customerPool) {
+    try {
+      await customerPool.query(
+        'INSERT INTO customers (name, email, password_hash) VALUES ($1, $2, $3)',
+        [user.name, user.email, user.passwordHash]
+      );
+      return;
+    } catch {
+      // Fall back to memory store.
+    }
+  }
+
+  customerMemoryStore.push(user);
+}
+
+async function listCustomers() {
+  if (customerPool) {
+    try {
+      const result = await customerPool.query('SELECT id, name, email, created_at FROM customers ORDER BY created_at DESC');
+      return result.rows.map((row) => ({
+        id: String(row.id),
+        name: row.name,
+        email: row.email,
+        createdAt: row.created_at,
+      }));
+    } catch {
+      // Fall through to memory store.
+    }
+  }
+
+  return customerMemoryStore.map((user) => ({
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    createdAt: null,
+  }));
+}
+
+async function loadAdminAuthRecord() {
+  if (customerPool) {
+    try {
+      const result = await customerPool.query('SELECT email, email_hash, hash, salt, iterations, created_at FROM admin_credentials ORDER BY created_at DESC LIMIT 1');
+      const row = result.rows[0];
+      if (row) {
+        return {
+          email: row.email,
+          emailHash: row.email_hash,
+          hash: row.hash,
+          salt: row.salt,
+          iterations: Number(row.iterations),
+          createdAt: row.created_at,
+        } as AdminAuthRecord;
+      }
+    } catch {
+      // Fall through to memory store.
+    }
+  }
+
+  return adminAuthMemoryStore[0] || null;
+}
+
+async function saveAdminAuthRecord(record: AdminAuthRecord) {
+  if (customerPool) {
+    try {
+      await customerPool.query(
+        `INSERT INTO admin_credentials (email, email_hash, hash, salt, iterations, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (email) DO UPDATE SET
+           email_hash = EXCLUDED.email_hash,
+           hash = EXCLUDED.hash,
+           salt = EXCLUDED.salt,
+           iterations = EXCLUDED.iterations,
+           created_at = EXCLUDED.created_at`,
+        [record.email, record.emailHash, record.hash, record.salt, record.iterations, record.createdAt]
+      );
+      return;
+    } catch {
+      // Fall through to memory store.
+    }
+  }
+
+  adminAuthMemoryStore[0] = record;
+}
+
+async function verifyAdminAuthRecord(email: string, passcode: string) {
+  const stored = await loadAdminAuthRecord();
+  if (!stored) return false;
+
+  const normalizedEmail = normalizeAdminEmail(email || '');
+  const normalizedPasscode = normalizeAdminPasscode(passcode || '');
+  const emailHash = sha256Hex(normalizedEmail);
+
+  if (stored.emailHash !== emailHash) return false;
+
+  const hash = deriveCredentialHash(normalizedEmail, normalizedPasscode, stored.salt, stored.iterations);
+  return stored.hash === hash;
+}
+
 async function startServer() {
+  await initializeCustomerStore();
   const app = express();
   const PORT = 3000;
 
@@ -45,6 +267,86 @@ async function startServer() {
   // Health
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', service: 'KMC Commerce Enterprise API' });
+  });
+
+  // Customer Authentication
+  app.post('/api/customer/auth/register', async (req, res) => {
+    const { email, password, name } = req.body || {};
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password are required.' });
+    }
+
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const normalizedName = String(name || 'Customer').trim();
+
+    const existing = await findCustomerByEmail(normalizedEmail);
+    if (existing) {
+      return res.status(409).json({ error: 'An account with this email already exists.' });
+    }
+
+    const customer: CustomerRecord = {
+      id: `cust-${Date.now()}`,
+      name: normalizedName,
+      email: normalizedEmail,
+      passwordHash: hashPassword(String(password)),
+    };
+
+    await saveCustomer(customer);
+
+    res.status(201).json({
+      success: true,
+      message: 'Account created successfully.',
+      user: { id: customer.id, name: customer.name, email: customer.email },
+    });
+  });
+
+  app.post('/api/customer/auth/login', async (req, res) => {
+    const { email, password } = req.body || {};
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password are required.' });
+    }
+
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const customer = await findCustomerByEmail(normalizedEmail);
+    if (!customer || !verifyPassword(String(password), customer.passwordHash)) {
+      return res.status(401).json({ error: 'Invalid email or password.' });
+    }
+
+    res.json({
+      success: true,
+      message: 'Login successful.',
+      user: { id: customer.id, name: customer.name, email: customer.email },
+    });
+  });
+
+  app.get('/api/customer/auth/customers', async (req, res) => {
+    const customers = await listCustomers();
+    res.json({ success: true, customers });
+  });
+
+  app.get('/api/admin/auth/record', async (req, res) => {
+    const record = await loadAdminAuthRecord();
+    res.json({ success: true, record });
+  });
+
+  app.put('/api/admin/auth/record', async (req, res) => {
+    const record = req.body as AdminAuthRecord;
+    if (!record?.email || !record?.hash || !record?.salt) {
+      return res.status(400).json({ error: 'Invalid admin credential payload.' });
+    }
+
+    await saveAdminAuthRecord(record);
+    res.json({ success: true, record });
+  });
+
+  app.post('/api/admin/auth/verify', async (req, res) => {
+    const { email, passcode } = req.body || {};
+    if (!email || !passcode) {
+      return res.status(400).json({ error: 'Email and passcode are required.' });
+    }
+
+    const valid = await verifyAdminAuthRecord(String(email), String(passcode));
+    res.json({ success: true, valid });
   });
 
   // Settings

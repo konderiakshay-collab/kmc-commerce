@@ -19,6 +19,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
   const [passcode, setPasscode] = useState('');
   const [showPasscode, setShowPasscode] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [resetMsg, setResetMsg] = useState('');
   const [attempts, setAttempts] = useState(0);
   const [isLocked, setIsLocked] = useState(false);
 
@@ -40,6 +41,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
 
     if (isValid) {
       setErrorMsg('');
+      setResetMsg('');
       setEmail('admin@kapiomind.com');
       setPasscode('');
       setAttempts(0);
@@ -54,6 +56,24 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
         setErrorMsg(`Invalid credentials. ${5 - newAttempts} attempts remaining.`);
       }
     }
+  };
+
+  const handleResetToDefaults = async () => {
+    setErrorMsg('');
+    setResetMsg('');
+
+    if (typeof window !== 'undefined') {
+      window.localStorage.removeItem('kmc_admin_auth_v2');
+      window.localStorage.removeItem('kmc_admin_email');
+      window.localStorage.removeItem('kmc_admin_pass_hash');
+    }
+
+    await ensureAdminCredentialRecord();
+    setResetMsg('Admin credentials reset to the defaults. Use admin@kapiomind.com and KMC2026!.');
+    setEmail('admin@kapiomind.com');
+    setPasscode('');
+    setAttempts(0);
+    setIsLocked(false);
   };
 
   return (
@@ -81,6 +101,13 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
           <div className="mb-4 bg-rose-500/10 border border-rose-500/30 text-rose-300 p-3 rounded-xl text-xs flex items-start space-x-2">
             <AlertCircle className="w-4 h-4 text-rose-400 mt-0.5 flex-shrink-0" />
             <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {resetMsg && (
+          <div className="mb-4 bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 p-3 rounded-xl text-xs flex items-start space-x-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 mt-0.5 flex-shrink-0" />
+            <span>{resetMsg}</span>
           </div>
         )}
 
@@ -137,6 +164,14 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
               Admin sessions are protected with salted PBKDF2 verification using the admin email and passcode. Credentials can be updated inside CMS Settings.
             </p>
           </div>
+
+          <button
+            type="button"
+            onClick={handleResetToDefaults}
+            className="w-full rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm font-semibold text-amber-300 transition hover:bg-amber-500/20"
+          >
+            Reset to default admin credentials
+          </button>
 
           <div className="flex space-x-3 pt-2">
             <button

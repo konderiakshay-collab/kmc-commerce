@@ -19,6 +19,19 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  customerAuthRegister: (payload: { email: string; password: string; name?: string }) =>
+    fetchJson<{ success: boolean; message: string; user: { id: string; name: string; email: string } }>('/api/customer/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  customerAuthLogin: (payload: { email: string; password: string }) =>
+    fetchJson<{ success: boolean; message: string; user: { id: string; name: string; email: string } }>('/api/customer/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+
   // Settings
   getSettings: () => fetchJson<PlatformSettings>('/api/settings'),
   updateSettings: (settings: Partial<PlatformSettings>) =>

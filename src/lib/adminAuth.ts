@@ -11,6 +11,18 @@ const ADMIN_AUTH_STORAGE_KEY = 'kmc_admin_auth_v2';
 const DEFAULT_ADMIN_EMAIL = 'admin@kapiomind.com';
 const DEFAULT_ADMIN_PASSCODE = 'KMC2026!';
 
+async function apiFetch<T>(path: string, init?: RequestInit): Promise<T | null> {
+  try {
+    const response = await fetch(path, init);
+    if (!response.ok) {
+      throw new Error(`Request failed with ${response.status}`);
+    }
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
 function normalizeAdminEmail(email: string): string {
   return email.trim().toLowerCase();
 }
@@ -92,6 +104,11 @@ export async function verifyAdminCredentials(stored: StoredAdminAuth | null, ema
 }
 
 export async function loadStoredAdminAuth(): Promise<StoredAdminAuth | null> {
+  const fromServer = await apiFetch<{ success: boolean; record: StoredAdminAuth | null }>('/api/admin/auth/record');
+  if (fromServer?.record) {
+    return fromServer.record;
+  }
+
   if (typeof window === 'undefined') return null;
 
   const raw = window.localStorage.getItem(ADMIN_AUTH_STORAGE_KEY);
@@ -105,6 +122,12 @@ export async function loadStoredAdminAuth(): Promise<StoredAdminAuth | null> {
 }
 
 export async function saveStoredAdminAuth(record: StoredAdminAuth): Promise<void> {
+  await apiFetch<{ success: boolean; record: StoredAdminAuth }>('/api/admin/auth/record', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(record),
+  });
+
   if (typeof window === 'undefined') return;
   window.localStorage.setItem(ADMIN_AUTH_STORAGE_KEY, JSON.stringify(record));
   window.localStorage.setItem('kmc_admin_email', record.email);

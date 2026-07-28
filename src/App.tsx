@@ -28,7 +28,7 @@ import { ContactView } from './components/ContactView';
 import { AdminAuthModal } from './components/AdminAuthModal';
 import { QuotationModal, QuotationItem } from './components/QuotationModal';
 import { PaymentModal } from './components/PaymentModal';
-import { Cpu, Search, Filter } from 'lucide-react';
+import { Cpu, Search, Filter, Mail, Lock, UserRound } from 'lucide-react';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<string>('home');
@@ -91,6 +91,20 @@ export default function App() {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isOrderTrackerOpen, setIsOrderTrackerOpen] = useState(false);
   const [isAdminMode, setIsAdminMode] = useState(false);
+  const [customerSession, setCustomerSession] = useState<{ id: string; name: string; email: string } | null>(() => {
+    try {
+      const saved = localStorage.getItem('kmc_customer_session');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [isCustomerAuthOpen, setIsCustomerAuthOpen] = useState(false);
+  const [customerAuthMode, setCustomerAuthMode] = useState<'login' | 'register'>('login');
+  const [customerAuthEmail, setCustomerAuthEmail] = useState('');
+  const [customerAuthPassword, setCustomerAuthPassword] = useState('');
+  const [customerAuthName, setCustomerAuthName] = useState('');
+  const [customerAuthMessage, setCustomerAuthMessage] = useState('');
   const [routePath, setRoutePath] = useState<string>(() => window.location.pathname || '/');
 
   // Admin Encryption & Auth State
@@ -125,6 +139,37 @@ export default function App() {
     setQuotationSource(source);
     setQuotationOrderId(orderId);
     setIsQuotationModalOpen(true);
+  };
+
+  const handleCustomerAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCustomerAuthMessage('');
+
+    try {
+      const payload = {
+        email: customerAuthEmail.trim(),
+        password: customerAuthPassword,
+        ...(customerAuthMode === 'register' ? { name: customerAuthName.trim() || 'Customer' } : {}),
+      };
+
+      const response =
+        customerAuthMode === 'login'
+          ? await api.customerAuthLogin(payload)
+          : await api.customerAuthRegister(payload);
+
+      if (response.success) {
+        setCustomerSession(response.user);
+        setCustomerAuthEmail('');
+        setCustomerAuthPassword('');
+        setCustomerAuthName('');
+        setCustomerAuthMessage(response.message);
+        setIsCustomerAuthOpen(false);
+      } else {
+        setCustomerAuthMessage(response.message || 'Authentication failed');
+      }
+    } catch (error) {
+      setCustomerAuthMessage(error instanceof Error ? error.message : 'Authentication failed');
+    }
   };
 
   const handleOpenCartQuotation = () => {
@@ -204,6 +249,18 @@ export default function App() {
       console.error(e);
     }
   }, [cartItems]);
+
+  useEffect(() => {
+    try {
+      if (customerSession) {
+        localStorage.setItem('kmc_customer_session', JSON.stringify(customerSession));
+      } else {
+        localStorage.removeItem('kmc_customer_session');
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }, [customerSession]);
 
   // Cart Functions
   const handleAddToCart = (product: Product, quantity = 1) => {
@@ -330,6 +387,13 @@ export default function App() {
       {/* Top Navigation */}
       <Navbar
         activeTab={activeTab}
+        customerUser={customerSession}
+        onOpenCustomerAuth={() => {
+          setCustomerAuthMode('login');
+          setCustomerAuthMessage('');
+          setIsCustomerAuthOpen(true);
+        }}
+        onCustomerLogout={() => setCustomerSession(null)}
         setActiveTab={(tab) => {
           if (tab === 'admin') {
             handleAdminToggle(true);
@@ -350,6 +414,119 @@ export default function App() {
         selectedCategory={selectedCategory}
         setSelectedCategory={setSelectedCategory}
       />
+
+      {isCustomerAuthOpen && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/70 px-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-semibold text-white">
+                  {customerAuthMode === 'login' ? 'Customer Login' : 'Create Customer Account'}
+                </h3>
+                <p className="text-sm text-slate-400">Use your email and password to access your account.</p>
+              </div>
+              <button
+                onClick={() => setIsCustomerAuthOpen(false)}
+                className="rounded-lg px-2 py-1 text-sm text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mb-4 flex rounded-xl border border-slate-800 bg-slate-950 p-1">
+              <button
+                onClick={() => {
+                  setCustomerAuthMode('login');
+                  setCustomerAuthMessage('');
+                }}
+                className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                  customerAuthMode === 'login' ? 'bg-blue-600 text-white' : 'text-slate-400'
+                }`}
+              >
+                Login
+              </button>
+              <button
+                onClick={() => {
+                  setCustomerAuthMode('register');
+                  setCustomerAuthMessage('');
+                }}
+                className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                  customerAuthMode === 'register' ? 'bg-blue-600 text-white' : 'text-slate-400'
+                }`}
+              >
+                Register
+              </button>
+            </div>
+
+            <form onSubmit={handleCustomerAuthSubmit} className="space-y-3">
+              {customerAuthMode === 'register' && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
+                    Full Name
+                  </label>
+                  <div className="flex items-center rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
+                    <UserRound className="mr-2 h-4 w-4 text-slate-500" />
+                    <input
+                      type="text"
+                      value={customerAuthName}
+                      onChange={(e) => setCustomerAuthName(e.target.value)}
+                      className="w-full bg-transparent text-sm text-white outline-none"
+                      placeholder="Your name"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
+                  Email
+                </label>
+                <div className="flex items-center rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
+                  <Mail className="mr-2 h-4 w-4 text-slate-500" />
+                  <input
+                    type="email"
+                    required
+                    value={customerAuthEmail}
+                    onChange={(e) => setCustomerAuthEmail(e.target.value)}
+                    className="w-full bg-transparent text-sm text-white outline-none"
+                    placeholder="customer@example.com"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
+                  Password
+                </label>
+                <div className="flex items-center rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
+                  <Lock className="mr-2 h-4 w-4 text-slate-500" />
+                  <input
+                    type="password"
+                    required
+                    value={customerAuthPassword}
+                    onChange={(e) => setCustomerAuthPassword(e.target.value)}
+                    className="w-full bg-transparent text-sm text-white outline-none"
+                    placeholder="Enter your password"
+                  />
+                </div>
+              </div>
+
+              {customerAuthMessage && (
+                <div className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-300">
+                  {customerAuthMessage}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500"
+              >
+                {customerAuthMode === 'login' ? 'Sign In' : 'Create Account'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Main Workspace Body */}
       <main className="flex-1">
@@ -372,6 +549,12 @@ export default function App() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 pb-4 border-b border-slate-200">
               <div>
+                <button
+                  onClick={() => setActiveTab('home')}
+                  className="mb-3 inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600 transition hover:border-blue-400 hover:text-blue-600"
+                >
+                  ← Back to Home
+                </button>
                 <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
                   Products & Components Catalogue
                 </h1>
@@ -433,6 +616,12 @@ export default function App() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8 pb-4 border-b border-slate-200">
               <div>
+                <button
+                  onClick={() => setActiveTab('home')}
+                  className="mb-3 inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600 transition hover:border-blue-400 hover:text-blue-600"
+                >
+                  ← Back to Home
+                </button>
                 <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
                   Engineering Project Marketplace
                 </h1>
@@ -478,6 +667,12 @@ export default function App() {
         {/* VIEW 5: CATEGORIES */}
         {activeTab === 'categories' && (
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <button
+              onClick={() => setActiveTab('home')}
+              className="mb-4 inline-flex items-center rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-semibold text-slate-600 transition hover:border-blue-400 hover:text-blue-600"
+            >
+              ← Back to Home
+            </button>
             <h1 className="text-2xl font-bold text-slate-900 mb-6">Component Categories</h1>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {categories.map((cat) => (

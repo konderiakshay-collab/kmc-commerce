@@ -16,6 +16,9 @@ import { CartItem, Product, Project } from '../types';
 
 interface NavbarProps {
   activeTab: string;
+  customerUser?: { id: string; name: string; email: string } | null;
+  onOpenCustomerAuth: () => void;
+  onCustomerLogout: () => void;
   setActiveTab: (tab: string) => void;
   cartItems: CartItem[];
   setIsCartOpen: (open: boolean) => void;
@@ -32,6 +35,9 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({
   activeTab,
+  customerUser,
+  onOpenCustomerAuth,
+  onCustomerLogout,
   setActiveTab,
   cartItems,
   setIsCartOpen,
@@ -177,6 +183,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <Cpu className="h-4 w-4" />
                 <span>Stem Builder</span>
               </button>
+
+              {customerUser ? (
+                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">
+                  <span className="hidden md:inline">Hi, {customerUser.name}</span>
+                  <button onClick={onCustomerLogout} className="text-xs font-bold text-emerald-800 hover:underline">
+                    Logout
+                  </button>
+                </div>
+              ) : (
+                <button
+                  onClick={onOpenCustomerAuth}
+                  className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"
+                >
+                  Customer Login
+                </button>
+              )}
 
               <button
                 onClick={() => setIsOrderTrackerOpen(true)}
