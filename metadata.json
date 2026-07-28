@@ -1,0 +1,6 @@
+{
+  "name": "KMC Commerce - Engineering Platform",
+  "description": "Enterprise Engineering Commerce Platform for Electronics, STEM Kits, Robotics, Projects & PCPartPicker STEM Builder with Compatibility Engine",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
