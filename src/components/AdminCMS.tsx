@@ -61,7 +61,8 @@ import {
 import { api } from '../lib/api';
 
 import { QuotationItem } from './QuotationModal';
-import { ShieldCheck, Lock, KeyRound } from 'lucide-react';
+import { ShieldCheck, Lock, KeyRound, Mail } from 'lucide-react';
+import { createAdminCredentialRecord, saveStoredAdminAuth } from '../lib/adminAuth';
 
 interface AdminCMSProps {
   products: Product[];
@@ -112,6 +113,7 @@ export const AdminCMS: React.FC<AdminCMSProps> = ({
 
   // Settings State
   const [settingsForm, setSettingsForm] = useState<PlatformSettings>(settings);
+  const [newAdminEmail, setNewAdminEmail] = useState('admin@kapiomind.com');
   const [newAdminPasscode, setNewAdminPasscode] = useState('');
   const [passcodeNotice, setPasscodeNotice] = useState('');
 
@@ -181,13 +183,12 @@ export const AdminCMS: React.FC<AdminCMSProps> = ({
   const handleUpdateAdminPasscode = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newAdminPasscode.trim()) return;
-    const encoder = new TextEncoder();
-    const data = encoder.encode(`kmc_salt_2026_${newAdminPasscode.trim()}`);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    const passHash = hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
-    localStorage.setItem('kmc_admin_pass_hash', passHash);
-    setPasscodeNotice('🔒 Security PIN updated & encrypted with SHA-256!');
+
+    const record = await createAdminCredentialRecord(newAdminEmail, newAdminPasscode);
+    await saveStoredAdminAuth(record);
+
+    setPasscodeNotice('🔒 Admin email and passcode updated with salted PBKDF2 protection.');
+    setNewAdminEmail('admin@kapiomind.com');
     setNewAdminPasscode('');
     setTimeout(() => setPasscodeNotice(''), 4000);
   };
@@ -2019,6 +2020,20 @@ export const AdminCMS: React.FC<AdminCMSProps> = ({
 
               <form onSubmit={handleUpdateAdminPasscode} className="space-y-3 bg-slate-950 p-4 border border-slate-800 rounded-xl">
                 <div>
+                  <label className="block text-slate-300 mb-1 font-bold">Admin Email</label>
+                  <div className="relative">
+                    <input
+                      type="email"
+                      value={newAdminEmail}
+                      onChange={(e) => setNewAdminEmail(e.target.value)}
+                      placeholder="Enter admin email..."
+                      className="w-full p-2.5 pr-10 bg-slate-900 border border-slate-800 rounded-lg text-white focus:border-amber-400 focus:outline-none"
+                    />
+                    <Mail className="absolute right-3 top-3 w-4 h-4 text-slate-500" />
+                  </div>
+                </div>
+
+                <div>
                   <label className="block text-slate-300 mb-1 font-bold">Set New Admin Security Passcode / PIN</label>
                   <div className="relative">
                     <input
@@ -2030,7 +2045,7 @@ export const AdminCMS: React.FC<AdminCMSProps> = ({
                     />
                   </div>
                   <span className="text-[10px] text-slate-500 mt-1.5 block">
-                    Passcodes are cryptographically salted and hashed using Web Crypto SHA-256 before persistence.
+                    Credentials are protected with salted PBKDF2 and stored locally in the browser.
                   </span>
                 </div>
 

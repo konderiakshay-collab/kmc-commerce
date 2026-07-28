@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { ShieldCheck, Lock, KeyRound, AlertCircle, Eye, EyeOff, CheckCircle2, Shield } from 'lucide-react';
+import { ShieldCheck, Lock, KeyRound, AlertCircle, Eye, EyeOff, CheckCircle2, Shield, Mail } from 'lucide-react';
+import { ensureAdminCredentialRecord, loadStoredAdminAuth, verifyAdminCredentials } from '../lib/adminAuth';
 
 interface AdminAuthModalProps {
   isOpen: boolean;
@@ -7,22 +8,14 @@ interface AdminAuthModalProps {
   onSuccess: () => void;
 }
 
-// Simple Web Crypto SHA-256 helper for client-side encryption hashing
-async function hashPasscode(passcode: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(`kmc_salt_2026_${passcode}`);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-const DEFAULT_PIN = '1234';
+const DEFAULT_PIN = 'KMC2026!';
 
 export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
 }) => {
+  const [email, setEmail] = useState('admin@kapiomind.com');
   const [passcode, setPasscode] = useState('');
   const [showPasscode, setShowPasscode] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -35,33 +28,19 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
     e.preventDefault();
     if (isLocked) return;
 
-    if (!passcode.trim()) {
-      setErrorMsg('Please enter the Admin Security Passcode.');
+    const normalizedEmail = email.trim();
+    if (!normalizedEmail || !passcode.trim()) {
+      setErrorMsg('Please enter the admin email and security passcode.');
       return;
     }
 
-    // Retrieve stored encrypted passkey hash or default
-    const storedHash = localStorage.getItem('kmc_admin_pass_hash');
-    const inputHash = await hashPasscode(passcode.trim());
-
-    let isValid = false;
-
-    if (storedHash) {
-      isValid = inputHash === storedHash;
-    } else {
-      // Default passkey check ('1234' or 'admin123' or 'kmc2026')
-      const defaultHash1234 = await hashPasscode(DEFAULT_PIN);
-      const defaultHashAdmin = await hashPasscode('admin123');
-      const defaultHashKmc = await hashPasscode('kmc2026');
-
-      isValid =
-        inputHash === defaultHash1234 ||
-        inputHash === defaultHashAdmin ||
-        inputHash === defaultHashKmc;
-    }
+    const storedAuth = await loadStoredAdminAuth();
+    const fallbackAuth = await ensureAdminCredentialRecord();
+    const isValid = await verifyAdminCredentials(storedAuth || fallbackAuth, normalizedEmail, passcode.trim());
 
     if (isValid) {
       setErrorMsg('');
+      setEmail('admin@kapiomind.com');
       setPasscode('');
       setAttempts(0);
       onSuccess();
@@ -72,7 +51,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
         setIsLocked(true);
         setErrorMsg('Too many failed attempts. Security lock activated. Try again later.');
       } else {
-        setErrorMsg(`Invalid Passcode. ${5 - newAttempts} attempts remaining. (Default PIN: ${DEFAULT_PIN})`);
+        setErrorMsg(`Invalid credentials. ${5 - newAttempts} attempts remaining.`);
       }
     }
   };
@@ -108,6 +87,25 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
         <form onSubmit={handleVerify} className="space-y-4">
           <div>
             <label className="block text-xs font-mono text-slate-300 mb-1.5 flex items-center justify-between">
+              <span>Admin Email</span>
+              <span className="text-[10px] text-slate-500">Required</span>
+            </label>
+            <div className="relative">
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Enter admin email..."
+                disabled={isLocked}
+                className="w-full bg-slate-950 border border-slate-800 focus:border-amber-400 rounded-xl px-4 py-3 text-sm font-mono text-white placeholder:text-slate-600 focus:outline-none pr-10"
+                autoFocus
+              />
+              <Mail className="absolute right-3 top-3.5 w-4 h-4 text-slate-500" />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-mono text-slate-300 mb-1.5 flex items-center justify-between">
               <span>Security Passcode / PIN</span>
               <span className="text-[10px] text-slate-500">Default PIN: {DEFAULT_PIN}</span>
             </label>
@@ -119,7 +117,6 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
                 placeholder="Enter admin passcode..."
                 disabled={isLocked}
                 className="w-full bg-slate-950 border border-slate-800 focus:border-amber-400 rounded-xl px-4 py-3 text-sm font-mono text-white placeholder:text-slate-600 focus:outline-none pr-10"
-                autoFocus
               />
               <button
                 type="button"
@@ -137,7 +134,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
               <span>SHA-256 Salted Encryption Active</span>
             </div>
             <p className="text-[10px] text-slate-500 leading-normal">
-              Admin sessions are protected with cryptographic salt verification. Passcodes can be updated inside CMS Settings.
+              Admin sessions are protected with salted PBKDF2 verification using the admin email and passcode. Credentials can be updated inside CMS Settings.
             </p>
           </div>
 
