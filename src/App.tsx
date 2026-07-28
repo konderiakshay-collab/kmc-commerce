@@ -91,10 +91,19 @@ export default function App() {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isOrderTrackerOpen, setIsOrderTrackerOpen] = useState(false);
   const [isAdminMode, setIsAdminMode] = useState(false);
+  const [routePath, setRoutePath] = useState<string>(() => window.location.pathname || '/');
 
   // Admin Encryption & Auth State
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState(false);
   const [isAdminAuthModalOpen, setIsAdminAuthModalOpen] = useState(false);
+
+  const navigateTo = (path: string) => {
+    const nextPath = path.startsWith('/') ? path : `/${path}`;
+    if (window.location.pathname !== nextPath) {
+      window.history.pushState({}, '', nextPath);
+    }
+    setRoutePath(nextPath);
+  };
 
   // Quotation Modal State
   const [isQuotationModalOpen, setIsQuotationModalOpen] = useState(false);
@@ -134,14 +143,17 @@ export default function App() {
     if (targetState) {
       if (isAdminAuthenticated) {
         setIsAdminMode(true);
-        setActiveTab('admin');
+        navigateTo('/admin');
       } else {
+        navigateTo('/admin');
         setIsAdminAuthModalOpen(true);
       }
     } else {
       setIsAdminMode(false);
       setIsAdminAuthenticated(false);
+      setIsAdminAuthModalOpen(false);
       setActiveTab('home');
+      navigateTo('/');
     }
   };
 
@@ -166,6 +178,23 @@ export default function App() {
   useEffect(() => {
     refreshAllData();
   }, []);
+
+  useEffect(() => {
+    const handleLocationChange = () => {
+      setRoutePath(window.location.pathname || '/');
+    };
+
+    window.addEventListener('popstate', handleLocationChange);
+    return () => window.removeEventListener('popstate', handleLocationChange);
+  }, []);
+
+  useEffect(() => {
+    if (routePath === '/admin' && !isAdminAuthenticated) {
+      setIsAdminAuthModalOpen(true);
+    } else {
+      setIsAdminAuthModalOpen(false);
+    }
+  }, [routePath, isAdminAuthenticated]);
 
   // Sync Cart to LocalStorage
   useEffect(() => {
@@ -254,7 +283,7 @@ export default function App() {
     return matchesDiff && matchesSearch;
   });
 
-  if ((activeTab === 'admin' || isAdminMode) && isAdminAuthenticated) {
+  if (routePath === '/admin' && isAdminAuthenticated) {
     return (
       <div className="min-h-screen bg-slate-900 text-slate-100 font-sans">
         {/* Admin Header Bar */}
@@ -306,6 +335,7 @@ export default function App() {
             handleAdminToggle(true);
           } else {
             setActiveTab(tab);
+            navigateTo('/');
           }
         }}
         cartItems={cartItems}
@@ -486,12 +516,17 @@ export default function App() {
       {/* Modals & Slide-over Drawers */}
       <AdminAuthModal
         isOpen={isAdminAuthModalOpen}
-        onClose={() => setIsAdminAuthModalOpen(false)}
+        onClose={() => {
+          setIsAdminAuthModalOpen(false);
+          if (routePath === '/admin') {
+            navigateTo('/');
+          }
+        }}
         onSuccess={() => {
           setIsAdminAuthModalOpen(false);
           setIsAdminAuthenticated(true);
           setIsAdminMode(true);
-          setActiveTab('admin');
+          navigateTo('/admin');
         }}
       />
 

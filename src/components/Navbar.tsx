@@ -6,7 +6,6 @@ import {
   Boxes,
   Compass,
   Layers,
-  Settings,
   Truck,
   X,
   ArrowRight,
@@ -228,22 +227,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 )}
               </button>
 
-              {/* Admin Mode Switcher */}
-              <button
-                onClick={() => {
-                  setIsAdminMode(!isAdminMode);
-                  if (!isAdminMode) setActiveTab('admin');
-                  else setActiveTab('home');
-                }}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-mono font-medium transition-colors flex items-center space-x-1 border ${
-                  isAdminMode
-                    ? 'bg-slate-900 text-amber-400 border-slate-800'
-                    : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'
-                }`}
-              >
-                <Settings className="w-3.5 h-3.5" />
-                <span>{isAdminMode ? 'CMS Active' : 'Admin Login'}</span>
-              </button>
             </div>
           </div>
         </div>
