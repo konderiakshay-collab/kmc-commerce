@@ -47,6 +47,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
 
   const cartCount = cartItems.reduce((acc, item) => acc + item.quantity, 0);
 
@@ -66,6 +67,17 @@ export const Navbar: React.FC<NavbarProps> = ({
           p.technology.some((t) => t.toLowerCase().includes(searchQuery.toLowerCase()))
       )
     : [];
+
+  const handleNavSelect = (tab: string) => {
+    setActiveTab(tab);
+    setOpenMenu(null);
+  };
+
+  const homeMenuItems = [
+    { label: 'Products', action: () => handleNavSelect('products') },
+    { label: 'Projects', action: () => handleNavSelect('projects') },
+    { label: 'Categories', action: () => handleNavSelect('categories') },
+  ];
 
   return (
     <>
@@ -92,150 +104,108 @@ export const Navbar: React.FC<NavbarProps> = ({
       </div>
 
       {/* Main Navigation Bar */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            {/* Brand Logo */}
-            <div className="flex items-center space-x-3 cursor-pointer" onClick={() => setActiveTab('home')}>
-              <div className="w-9 h-9 bg-blue-600 rounded-lg flex items-center justify-center text-white font-bold text-lg shadow-sm">
-                K
-              </div>
-              <div>
-                <div className="font-bold text-slate-900 tracking-tight text-base leading-none font-mono">
-                  KMC COMMERCE
+      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md shadow-sm">
+        <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex cursor-pointer items-center space-x-3" onClick={() => setActiveTab('home')}>
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 text-lg font-bold text-white shadow-md">
+                  K
                 </div>
-                <div className="text-[10px] text-blue-600 font-semibold tracking-wider uppercase leading-none mt-1">
-                  Enterprise Engineering Platform
+                <div>
+                  <div className="font-mono text-base font-bold leading-none tracking-tight text-slate-900">
+                    KMC COMMERCE
+                  </div>
+                  <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-blue-600">
+                    Engineering Platform
+                  </div>
                 </div>
               </div>
+
+              <nav className="hidden items-center gap-1 lg:flex">
+                <div className="relative">
+                  <button
+                    onClick={() => setOpenMenu(openMenu === 'home' ? null : 'home')}
+                    className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
+                      activeTab === 'home' || openMenu === 'home'
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    Home
+                  </button>
+                  {openMenu === 'home' && (
+                    <div className="absolute left-0 top-full mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
+                      {homeMenuItems.map((entry) => (
+                        <button
+                          key={entry.label}
+                          onClick={entry.action}
+                          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
+                        >
+                          <span>{entry.label}</span>
+                          <ArrowRight className="h-4 w-4" />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+              </nav>
             </div>
 
-            {/* Center Navigation Tabs */}
-            <nav className="hidden lg:flex items-center space-x-1">
-              <button
-                onClick={() => setActiveTab('home')}
-                className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                  activeTab === 'home'
-                    ? 'text-blue-600 bg-blue-50'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                Home
-              </button>
-              <button
-                onClick={() => {
-                  setActiveTab('products');
-                  setSelectedCategory('');
-                }}
-                className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                  activeTab === 'products'
-                    ? 'text-blue-600 bg-blue-50'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                Products
-              </button>
-              <button
-                onClick={() => setActiveTab('projects')}
-                className={`px-3 py-2 text-sm font-medium rounded-md transition-colors flex items-center space-x-1.5 ${
-                  activeTab === 'projects'
-                    ? 'text-blue-600 bg-blue-50'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                <Boxes className="w-4 h-4 text-slate-500" />
-                <span>Projects</span>
-              </button>
-              <button
-                onClick={() => setActiveTab('stem-builder')}
-                className={`px-3 py-2 text-sm font-medium rounded-md transition-colors flex items-center space-x-1.5 ${
-                  activeTab === 'stem-builder'
-                    ? 'text-amber-700 bg-amber-50 border border-amber-200'
-                    : 'text-slate-700 hover:text-slate-900 hover:bg-amber-50/50'
-                }`}
-              >
-                <Cpu className="w-4 h-4 text-amber-600" />
-                <span className="font-semibold text-slate-900">STEM Builder</span>
-                <span className="px-1.5 py-0.5 text-[10px] font-mono bg-amber-500 text-white rounded font-bold">
-                  PCPartPicker
-                </span>
-              </button>
-              <button
-                onClick={() => setActiveTab('categories')}
-                className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                  activeTab === 'categories'
-                    ? 'text-blue-600 bg-blue-50'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                Categories
-              </button>
-              <button
-                onClick={() => setActiveTab('about')}
-                className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                  activeTab === 'about'
-                    ? 'text-blue-600 bg-blue-50'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                About
-              </button>
-              <button
-                onClick={() => setActiveTab('contact')}
-                className={`px-3 py-2 text-sm font-medium rounded-md transition-colors ${
-                  activeTab === 'contact'
-                    ? 'text-blue-600 bg-blue-50'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                }`}
-              >
-                Contact
-              </button>
-            </nav>
-
-            {/* Right Action Icons */}
-            <div className="flex items-center space-x-2">
-              {/* Instant Search Bar Trigger */}
+            <div className="flex flex-1 items-center justify-end gap-2">
               <button
                 onClick={() => setIsSearchOpen(true)}
-                className="p-2 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-md transition-colors flex items-center space-x-2 border border-slate-200"
+                className="flex h-11 flex-1 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 text-left shadow-sm transition hover:border-blue-400 hover:bg-white"
                 title="Search Components & Projects"
               >
-                <Search className="w-4 h-4 text-slate-500" />
-                <span className="hidden sm:inline-block text-xs text-slate-400 font-mono">Quick Search...</span>
+                <Search className="h-4 w-4 text-slate-500" />
+                <span className="flex-1 text-sm text-slate-500">Search products, projects, STEM kits...</span>
+                <span className="rounded-md bg-slate-200 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-600">
+                  Fast
+                </span>
               </button>
 
-              {/* Order Tracker */}
+              <button
+                onClick={() => setActiveTab('stem-builder')}
+                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition ${
+                  activeTab === 'stem-builder'
+                    ? 'border-amber-300 bg-amber-500 text-slate-950 shadow-sm'
+                    : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'
+                }`}
+              >
+                <Cpu className="h-4 w-4" />
+                <span>Stem Builder</span>
+              </button>
+
               <button
                 onClick={() => setIsOrderTrackerOpen(true)}
-                className="p-2 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-md transition-colors relative flex items-center space-x-1"
+                className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-blue-400 hover:text-blue-600"
                 title="Track Order Status"
               >
-                <Truck className="w-4 h-4" />
-                <span className="hidden md:inline-block text-xs font-medium">Track Order</span>
+                <Truck className="h-4 w-4" />
+                <span className="hidden md:inline">Track</span>
               </button>
 
-              {/* Shopping Cart Drawer Trigger */}
               <button
                 onClick={() => setIsCartOpen(true)}
-                className="p-2 text-slate-700 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors relative flex items-center space-x-1.5 border border-slate-200"
+                className="relative flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-700 transition hover:border-blue-400 hover:text-blue-600"
               >
-                <ShoppingBag className="w-5 h-5 text-slate-700" />
+                <ShoppingBag className="h-5 w-5" />
                 {cartCount > 0 && (
-                  <span className="bg-orange-500 text-white text-[11px] font-bold px-1.5 py-0.2 rounded-full font-mono">
+                  <span className="rounded-full bg-orange-500 px-1.5 py-0.2 text-[11px] font-bold text-white font-mono">
                     {cartCount}
                   </span>
                 )}
               </button>
-
             </div>
           </div>
         </div>
 
-        {/* Mobile Navigation Sub-bar */}
-        <div className="lg:hidden flex items-center justify-around bg-slate-50 border-t border-slate-200 py-2 px-4 text-xs font-medium text-slate-600 overflow-x-auto whitespace-nowrap space-x-4">
+        <div className="flex items-center justify-around gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-600 lg:hidden">
           <button
-            onClick={() => setActiveTab('home')}
-            className={activeTab === 'home' ? 'text-blue-600 font-bold' : ''}
+            onClick={() => setOpenMenu(openMenu === 'home' ? null : 'home')}
+            className={activeTab === 'home' || openMenu === 'home' ? 'text-blue-600' : ''}
           >
             Home
           </button>
@@ -243,34 +213,35 @@ export const Navbar: React.FC<NavbarProps> = ({
             onClick={() => {
               setActiveTab('products');
               setSelectedCategory('');
+              setOpenMenu(null);
             }}
-            className={activeTab === 'products' ? 'text-blue-600 font-bold' : ''}
+            className={activeTab === 'products' ? 'text-blue-600' : ''}
           >
             Products
           </button>
           <button
-            onClick={() => setActiveTab('projects')}
-            className={activeTab === 'projects' ? 'text-blue-600 font-bold' : ''}
+            onClick={() => {
+              setActiveTab('projects');
+              setOpenMenu(null);
+            }}
+            className={activeTab === 'projects' ? 'text-blue-600' : ''}
           >
             Projects
           </button>
           <button
-            onClick={() => setActiveTab('stem-builder')}
-            className={activeTab === 'stem-builder' ? 'text-amber-600 font-bold' : ''}
-          >
-            STEM Builder
-          </button>
-          <button
-            onClick={() => setActiveTab('categories')}
-            className={activeTab === 'categories' ? 'text-blue-600 font-bold' : ''}
+            onClick={() => {
+              setActiveTab('categories');
+              setOpenMenu(null);
+            }}
+            className={activeTab === 'categories' ? 'text-blue-600' : ''}
           >
             Categories
           </button>
           <button
-            onClick={() => setActiveTab('about')}
-            className={activeTab === 'about' ? 'text-blue-600 font-bold' : ''}
+            onClick={() => setActiveTab('stem-builder')}
+            className={activeTab === 'stem-builder' ? 'text-amber-600' : ''}
           >
-            About
+            Stem Builder
           </button>
         </div>
       </header>
