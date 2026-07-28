@@ -49,6 +49,7 @@ import {
 } from 'lucide-react';
 import {
   Product,
+  ProductCategory,
   Project,
   ElectronicComponent,
   CompatibilityRule,
@@ -655,7 +656,7 @@ export const AdminCMS: React.FC<AdminCMSProps> = ({
                     <label className="block text-slate-400 mb-1">Category</label>
                     <select
                       value={editingProduct.category || 'Development Boards'}
-                      onChange={(e) => setEditingProduct({ ...editingProduct, category: e.target.value })}
+                      onChange={(e) => setEditingProduct({ ...editingProduct, category: e.target.value as ProductCategory })}
                       className="w-full p-2 bg-slate-950 border border-slate-800 rounded text-white"
                     >
                       {categories && categories.length > 0 ? (
