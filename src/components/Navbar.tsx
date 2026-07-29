@@ -87,28 +87,6 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <>
-      {/* Top Banner Notice */}
-      <div className="bg-slate-900 text-slate-300 text-xs py-1.5 px-4 font-mono border-b border-slate-800 flex items-center justify-between">
-        <div className="max-w-7xl mx-auto w-full flex items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-            <span>⚡ KAPIO Mind Creations Engineering Portal | B2B & University Lab Supply</span>
-          </div>
-          <div className="hidden md:flex items-center space-x-6 text-slate-400">
-            <span>GSTIN: 29KMCIO9823E1Z4</span>
-            <a
-              href="https://wa.me/919876543210"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-amber-400 transition-colors flex items-center space-x-1"
-            >
-              <MessageSquare className="w-3 h-3 text-amber-500" />
-              <span>Direct WhatsApp Desk</span>
-            </a>
-          </div>
-        </div>
-      </div>
-
       {/* Main Navigation Bar */}
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md shadow-sm">
         <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 lg:px-8">
