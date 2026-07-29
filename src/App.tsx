@@ -11,6 +11,8 @@ import {
   CartItem,
 } from './types';
 import { api } from './lib/api';
+import { adminAuthLogout, isCurrentUserAdmin } from './lib/adminAuth';
+import { supabase } from './lib/supabase';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { HomeView } from './components/HomeView';
@@ -50,6 +52,7 @@ export default function App() {
     upiId: 'kapiomind@hdfcbank',
     supportEmail: 'support@kapiomind.com',
     supportPhone: '+91 98765 43210',
+
     address: 'KAPIO Mind Creations Innovation Lab, Electronic City, Bengaluru, KA - 560100',
     defaultShippingCharge: 90,
     freeShippingThreshold: 2000,
@@ -91,22 +94,12 @@ export default function App() {
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [isOrderTrackerOpen, setIsOrderTrackerOpen] = useState(false);
   const [isAdminMode, setIsAdminMode] = useState(false);
-  const [customerSession, setCustomerSession] = useState<{ id: string; name: string; email: string } | null>(() => {
-    try {
-      const saved = localStorage.getItem('kmc_customer_session');
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
+  const [customerSession, setCustomerSession] = useState<{ id: string; name: string; email: string } | null>(null);
   const [isCustomerAuthOpen, setIsCustomerAuthOpen] = useState(false);
-  const [customerAuthMode, setCustomerAuthMode] = useState<'login' | 'register' | 'forgotPassword' | 'verifyEmail'>('login');
+  const [customerAuthMode, setCustomerAuthMode] = useState<'login' | 'register' | 'forgotPassword'>('login');
   const [customerAuthEmail, setCustomerAuthEmail] = useState('');
   const [customerAuthPassword, setCustomerAuthPassword] = useState('');
   const [customerAuthName, setCustomerAuthName] = useState('');
-  const [customerAuthVerifyToken, setCustomerAuthVerifyToken] = useState('');
-  const [customerAuthResetToken, setCustomerAuthResetToken] = useState('');
-  const [customerAuthNewPassword, setCustomerAuthNewPassword] = useState('');
   const [customerAuthMessage, setCustomerAuthMessage] = useState('');
   const [customerProfile, setCustomerProfile] = useState<any | null>(null);
   const [customerOrders, setCustomerOrders] = useState<Order[]>([]);
@@ -165,31 +158,8 @@ export default function App() {
 
     try {
       if (customerAuthMode === 'forgotPassword') {
-        if (customerAuthResetToken.trim() && customerAuthNewPassword) {
-          const response = await api.customerAuthResetPassword({
-            token: customerAuthResetToken.trim(),
-            newPassword: customerAuthNewPassword,
-          });
-          setCustomerAuthMessage(response.message || 'Password updated successfully.');
-          setCustomerAuthMode('login');
-          setCustomerAuthResetToken('');
-          setCustomerAuthNewPassword('');
-          return;
-        }
-
         const response = await api.customerAuthForgotPassword({ email: customerAuthEmail.trim() });
-        setCustomerAuthMessage(response.message || 'Password reset request sent.');
-        setCustomerAuthResetToken(response.resetToken || '');
-        return;
-      }
-
-      if (customerAuthMode === 'verifyEmail') {
-        const response = await api.customerAuthVerifyEmail({ email: customerAuthEmail.trim(), token: customerAuthVerifyToken.trim() });
-        setCustomerAuthMessage(response.message || 'Email verified.');
-        if (response.success) {
-          setCustomerAuthMode('login');
-          setCustomerAuthVerifyToken('');
-        }
+        setCustomerAuthMessage(response.message || 'Password reset request sent. Please check your email.');
         return;
       }
 
@@ -205,19 +175,23 @@ export default function App() {
           : await api.customerAuthRegister(payload);
 
       if (response.success) {
-        setCustomerSession(response.user);
         setCustomerAuthEmail('');
         setCustomerAuthPassword('');
         setCustomerAuthName('');
-        setCustomerAuthVerifyToken('');
         setCustomerAuthMessage(response.message || 'Authentication successful');
 
-        if (response.requiresVerification) {
-          setCustomerAuthMode('verifyEmail');
-          setCustomerAuthVerifyToken(response.verificationToken || '');
+        const requiresVerification =
+          'requiresVerification' in response ? response.requiresVerification : false;
+
+        if (requiresVerification || !('session' in response) || !(response as any).session) {
+          setCustomerAuthMessage(
+            'Registration successful. Check your email for a verification link before signing in.'
+          );
+          setCustomerAuthMode('login');
           return;
         }
 
+        setCustomerSession(response.user);
         await refreshCustomerAccount(response.user);
         setIsCustomerAuthOpen(false);
       } else {
@@ -240,7 +214,7 @@ export default function App() {
     handleOpenQuotation(items, 'Shopping Cart');
   };
 
-  const handleAdminToggle = (targetState: boolean) => {
+  const handleAdminToggle = async (targetState: boolean) => {
     if (targetState) {
       if (isAdminAuthenticated) {
         setIsAdminMode(true);
@@ -249,12 +223,19 @@ export default function App() {
         navigateTo('/admin');
         setIsAdminAuthModalOpen(true);
       }
-    } else {
-      setIsAdminMode(false);
-      setIsAdminAuthenticated(false);
-      setIsAdminAuthModalOpen(false);
-      setActiveTab('home');
-      navigateTo('/');
+      return;
+    }
+
+    setIsAdminMode(false);
+    setIsAdminAuthenticated(false);
+    setIsAdminAuthModalOpen(false);
+    setActiveTab('home');
+    navigateTo('/');
+
+    try {
+      await adminAuthLogout();
+    } catch (error) {
+      console.warn('Failed to sign out admin session:', error);
     }
   };
 
@@ -307,24 +288,62 @@ export default function App() {
   }, [cartItems]);
 
   useEffect(() => {
-    try {
-      if (customerSession) {
-        localStorage.setItem('kmc_customer_session', JSON.stringify(customerSession));
+    const restoreSession = async () => {
+      try {
+        const { data, error } = await supabase.auth.getSession();
+        if (error) {
+          console.warn('Failed to restore Supabase session:', error);
+          return;
+        }
+
+        const user = data?.session?.user;
+        if (!user) {
+          return;
+        }
+
+        const currentUser = {
+          id: user.id,
+          name: user.user_metadata?.full_name || user.email || 'Customer',
+          email: user.email || '',
+        };
+
+        setCustomerSession(currentUser);
+        await refreshCustomerAccount(currentUser);
+
+        const adminOk = await isCurrentUserAdmin();
+        setIsAdminAuthenticated(adminOk);
+        if (adminOk && window.location.pathname === '/admin') {
+          setIsAdminMode(true);
+        }
+      } catch (error) {
+        console.warn('Failed to restore auth session:', error);
+      }
+    };
+
+    restoreSession();
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        const currentUser = {
+          id: session.user.id,
+          name: session.user.user_metadata?.full_name || session.user.email || 'Customer',
+          email: session.user.email || '',
+        };
+        setCustomerSession(currentUser);
+        refreshCustomerAccount(currentUser).catch(console.error);
       } else {
-        localStorage.removeItem('kmc_customer_session');
+        setCustomerSession(null);
         setCustomerProfile(null);
         setCustomerOrders([]);
+        setIsAdminAuthenticated(false);
+        setIsAdminMode(false);
       }
-    } catch (e) {
-      console.error(e);
-    }
-  }, [customerSession]);
+    });
 
-  useEffect(() => {
-    if (customerSession) {
-      refreshCustomerAccount(customerSession);
-    }
-  }, [customerSession]);
+    return () => {
+      authListener?.subscription?.unsubscribe?.();
+    };
+  }, []);
 
   // Cart Functions
   const handleAddToCart = (product: Product, quantity = 1) => {
@@ -460,7 +479,14 @@ export default function App() {
           setCustomerAuthMessage('');
           setIsCustomerAuthOpen(true);
         }}
-        onCustomerLogout={() => setCustomerSession(null)}
+        onCustomerLogout={async () => {
+          setCustomerSession(null);
+          try {
+            await api.customerAuthLogout();
+          } catch (error) {
+            console.warn('Failed to sign out customer session:', error);
+          }
+        }}
         setActiveTab={(tab) => {
           if (tab === 'admin') {
             handleAdminToggle(true);
@@ -580,49 +606,7 @@ export default function App() {
                 </div>
               )}
 
-              {customerAuthMode === 'forgotPassword' && (
-                <>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
-                      Reset Token
-                    </label>
-                    <input
-                      type="text"
-                      value={customerAuthResetToken}
-                      onChange={(e) => setCustomerAuthResetToken(e.target.value)}
-                      className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white outline-none"
-                      placeholder="Paste reset token"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
-                      New Password
-                    </label>
-                    <input
-                      type="password"
-                      value={customerAuthNewPassword}
-                      onChange={(e) => setCustomerAuthNewPassword(e.target.value)}
-                      className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white outline-none"
-                      placeholder="Enter a new password"
-                    />
-                  </div>
-                </>
-              )}
 
-              {customerAuthMode === 'verifyEmail' && (
-                <div>
-                  <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
-                    Verification Token
-                  </label>
-                  <input
-                    type="text"
-                    value={customerAuthVerifyToken}
-                    onChange={(e) => setCustomerAuthVerifyToken(e.target.value)}
-                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white outline-none"
-                    placeholder="Paste verification token"
-                  />
-                </div>
-              )}
 
               {customerAuthMessage && (
                 <div className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-300">
@@ -643,18 +627,6 @@ export default function App() {
                     Forgot password?
                   </button>
                 )}
-                {customerAuthMode !== 'verifyEmail' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCustomerAuthMode('verifyEmail');
-                      setCustomerAuthMessage('');
-                    }}
-                    className="text-slate-400 hover:text-white"
-                  >
-                    Verify email
-                  </button>
-                )}
               </div>
 
               <button
@@ -665,9 +637,7 @@ export default function App() {
                   ? 'Sign In'
                   : customerAuthMode === 'register'
                     ? 'Create Account'
-                    : customerAuthMode === 'forgotPassword'
-                      ? 'Send Reset Link'
-                      : 'Verify Email'}
+                    : 'Send Reset Link'}
               </button>
             </form>
           </div>

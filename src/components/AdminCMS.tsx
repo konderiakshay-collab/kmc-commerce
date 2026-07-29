@@ -62,8 +62,6 @@ import { api } from '../lib/api';
 
 import { QuotationItem } from './QuotationModal';
 import { ShieldCheck, Lock, KeyRound, Mail } from 'lucide-react';
-import { createAdminCredentialRecord, saveStoredAdminAuth } from '../lib/adminAuth';
-
 interface AdminCMSProps {
   products: Product[];
   projects: Project[];
@@ -113,9 +111,6 @@ export const AdminCMS: React.FC<AdminCMSProps> = ({
 
   // Settings State
   const [settingsForm, setSettingsForm] = useState<PlatformSettings>(settings);
-  const [newAdminEmail, setNewAdminEmail] = useState('admin@kapiomind.com');
-  const [newAdminPasscode, setNewAdminPasscode] = useState('');
-  const [passcodeNotice, setPasscodeNotice] = useState('');
 
   // Sync settings prop to settingsForm state
   useEffect(() => {
@@ -179,25 +174,6 @@ export const AdminCMS: React.FC<AdminCMSProps> = ({
     };
     reader.readAsDataURL(file);
   };
-
-  const handleUpdateAdminPasscode = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newAdminPasscode.trim()) return;
-
-    const record = await createAdminCredentialRecord(newAdminEmail, newAdminPasscode);
-    await saveStoredAdminAuth(record);
-
-    setPasscodeNotice('🔒 Admin email and passcode updated with salted PBKDF2 protection.');
-    setNewAdminEmail('admin@kapiomind.com');
-    setNewAdminPasscode('');
-    setTimeout(() => setPasscodeNotice(''), 4000);
-  };
-
-  React.useEffect(() => {
-    if (settings) {
-      setSettingsForm(settings);
-    }
-  }, [settings]);
 
   // Search Filter in Admin Table
   const [adminSearch, setAdminSearch] = useState('');
@@ -2005,58 +1981,20 @@ export const AdminCMS: React.FC<AdminCMSProps> = ({
               </button>
             </form>
 
-            {/* Admin Security & Encryption Section */}
+            {/* Admin Security & Access Management */}
             <div className="pt-6 border-t border-slate-800 font-mono text-xs space-y-4">
               <div className="flex items-center space-x-2 text-amber-400 font-bold text-sm">
                 <ShieldCheck className="w-5 h-5 text-amber-400" />
-                <span>Admin Passcode & Encryption Security</span>
+                <span>Admin Access Management</span>
               </div>
-
-              {passcodeNotice && (
-                <div className="bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 p-3 rounded-lg text-xs font-bold">
-                  {passcodeNotice}
-                </div>
-              )}
-
-              <form onSubmit={handleUpdateAdminPasscode} className="space-y-3 bg-slate-950 p-4 border border-slate-800 rounded-xl">
-                <div>
-                  <label className="block text-slate-300 mb-1 font-bold">Admin Email</label>
-                  <div className="relative">
-                    <input
-                      type="email"
-                      value={newAdminEmail}
-                      onChange={(e) => setNewAdminEmail(e.target.value)}
-                      placeholder="Enter admin email..."
-                      className="w-full p-2.5 pr-10 bg-slate-900 border border-slate-800 rounded-lg text-white focus:border-amber-400 focus:outline-none"
-                    />
-                    <Mail className="absolute right-3 top-3 w-4 h-4 text-slate-500" />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-slate-300 mb-1 font-bold">Set New Admin Security Passcode / PIN</label>
-                  <div className="relative">
-                    <input
-                      type="password"
-                      value={newAdminPasscode}
-                      onChange={(e) => setNewAdminPasscode(e.target.value)}
-                      placeholder="Enter new admin PIN..."
-                      className="w-full p-2.5 bg-slate-900 border border-slate-800 rounded-lg text-white focus:border-amber-400 focus:outline-none"
-                    />
-                  </div>
-                  <span className="text-[10px] text-slate-500 mt-1.5 block">
-                    Credentials are protected with salted PBKDF2 and stored locally in the browser.
-                  </span>
-                </div>
-
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold rounded-lg flex items-center space-x-1.5 transition-colors"
-                >
-                  <KeyRound className="w-3.5 h-3.5" />
-                  <span>Update Encrypted Admin Passcode</span>
-                </button>
-              </form>
+              <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 text-slate-300 text-sm space-y-2">
+                <p>
+                  Admin accounts are managed through Supabase authentication and the admin user table.
+                </p>
+                <p>
+                  To add or remove administrators, update the admin records in the Supabase dashboard or via your backend admin tooling.
+                </p>
+              </div>
             </div>
           </div>
         )}
