@@ -816,7 +816,7 @@ export const INITIAL_ORDERS: Order[] = [
     id: 'KMC-2026-8942',
     createdAt: '2026-07-26T14:32:00Z',
     customer: {
-      fullName: 'Rahul Sharma',
+      fullName: 'Customer',
       phone: '+91 98765 43210',
       email: 'rahul.s@engineering.edu',
       address: 'Department of Electronics, IIT Campus Hostels, Block C-204',

@@ -220,7 +220,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
             <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800 space-y-2 text-xs font-mono">
               <div className="flex justify-between text-slate-300">
                 <span className="text-slate-500">Customer Name:</span>
-                <span className="font-semibold text-slate-200">{order.customer.fullName}</span>
+                <span className="font-semibold text-slate-200">{order.customer.fullName || 'Customer'}</span>
               </div>
               <div className="flex justify-between text-slate-300">
                 <span className="text-slate-500">Phone:</span>

@@ -7,6 +7,7 @@ interface CheckoutModalProps {
   isOpen: boolean;
   onClose: () => void;
   cartItems: CartItem[];
+  customerSession?: { id: string; name: string; email: string } | null;
   onOrderCompleted: (order: Order) => void;
 }
 
@@ -14,6 +15,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   isOpen,
   onClose,
   cartItems,
+  customerSession,
   onOrderCompleted,
 }) => {
   if (!isOpen) return null;
@@ -48,7 +50,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
     setLoading(true);
 
     try {
-      const orderPayload: Partial<Order> = {
+      const orderPayload: Partial<Order> & { customerId?: string; customerEmail?: string } = {
         customer,
         items: cartItems,
         subtotal,
@@ -59,6 +61,8 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         status: 'Pending Payment',
         paymentStatus: 'Pending Payment',
         paymentMethod: 'Dynamic UPI QR',
+        customerId: customerSession?.id,
+        customerEmail: customerSession?.email || customer.email,
       };
 
       const createdOrder = await api.createOrder(orderPayload);

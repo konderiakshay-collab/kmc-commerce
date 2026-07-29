@@ -40,6 +40,29 @@ interface CustomerRecord {
   name: string;
   email: string;
   passwordHash: string;
+  phone?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  landmark?: string;
+  gstin?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  isEmailVerified?: boolean;
+  emailVerificationToken?: string | null;
+  emailVerificationExpiresAt?: string | null;
+  passwordResetToken?: string | null;
+  passwordResetExpiresAt?: string | null;
+  lastLoginAt?: string | null;
+}
+
+interface CustomerOrderRecord {
+  id: string;
+  customerId: string;
+  orderId: string;
+  orderPayload: Order;
+  createdAt: string;
 }
 
 interface AdminAuthRecord {
@@ -51,7 +74,38 @@ interface AdminAuthRecord {
   createdAt: string;
 }
 
+function normalizeCustomerEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+function createToken(): string {
+  return randomBytes(16).toString('hex');
+}
+
+function createExpiryTimestamp(hours = 24): string {
+  return new Date(Date.now() + hours * 60 * 60 * 1000).toISOString();
+}
+
+function buildCustomerProfilePayload(record: CustomerRecord) {
+  return {
+    id: record.id,
+    name: record.name,
+    email: record.email,
+    phone: record.phone || '',
+    address: record.address || '',
+    city: record.city || '',
+    state: record.state || '',
+    pincode: record.pincode || '',
+    landmark: record.landmark || '',
+    gstin: record.gstin || '',
+    isEmailVerified: Boolean(record.isEmailVerified),
+    createdAt: record.createdAt || null,
+    updatedAt: record.updatedAt || null,
+  };
+}
+
 const customerMemoryStore: CustomerRecord[] = [];
+const customerOrderMemoryStore: CustomerOrderRecord[] = [];
 const adminAuthMemoryStore: AdminAuthRecord[] = [];
 const customerPool = process.env.DATABASE_URL || process.env.PGHOST ? new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -60,6 +114,7 @@ const customerPool = process.env.DATABASE_URL || process.env.PGHOST ? new Pool({
   user: process.env.PGUSER,
   password: process.env.PGPASSWORD,
   database: process.env.PGDATABASE,
+  ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : undefined,
 }) : null;
 
 function hashPassword(password: string): string {
@@ -110,10 +165,51 @@ async function initializeCustomerStore() {
   try {
     await customerPool.query(`
       CREATE TABLE IF NOT EXISTS customers (
-        id SERIAL PRIMARY KEY,
+        id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         email TEXT UNIQUE NOT NULL,
         password_hash TEXT NOT NULL,
+        phone TEXT,
+        address TEXT,
+        city TEXT,
+        state TEXT,
+        pincode TEXT,
+        landmark TEXT,
+        gstin TEXT,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW(),
+        is_email_verified BOOLEAN DEFAULT FALSE,
+        email_verification_token TEXT,
+        email_verification_expires_at TIMESTAMP,
+        password_reset_token TEXT,
+        password_reset_expires_at TIMESTAMP,
+        last_login_at TIMESTAMP
+      )
+    `);
+    await customerPool.query(`
+      ALTER TABLE customers
+      ADD COLUMN IF NOT EXISTS phone TEXT,
+      ADD COLUMN IF NOT EXISTS address TEXT,
+      ADD COLUMN IF NOT EXISTS city TEXT,
+      ADD COLUMN IF NOT EXISTS state TEXT,
+      ADD COLUMN IF NOT EXISTS pincode TEXT,
+      ADD COLUMN IF NOT EXISTS landmark TEXT,
+      ADD COLUMN IF NOT EXISTS gstin TEXT,
+      ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT NOW(),
+      ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT NOW(),
+      ADD COLUMN IF NOT EXISTS is_email_verified BOOLEAN DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS email_verification_token TEXT,
+      ADD COLUMN IF NOT EXISTS email_verification_expires_at TIMESTAMP,
+      ADD COLUMN IF NOT EXISTS password_reset_token TEXT,
+      ADD COLUMN IF NOT EXISTS password_reset_expires_at TIMESTAMP,
+      ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMP
+    `);
+    await customerPool.query(`
+      CREATE TABLE IF NOT EXISTS customer_orders (
+        id TEXT PRIMARY KEY,
+        customer_id TEXT NOT NULL,
+        order_id TEXT UNIQUE NOT NULL,
+        order_payload JSONB NOT NULL,
         created_at TIMESTAMP DEFAULT NOW()
       )
     `);
@@ -137,13 +233,33 @@ async function findCustomerByEmail(email: string) {
   const normalizedEmail = email.trim().toLowerCase();
   if (customerPool) {
     try {
-      const result = await customerPool.query('SELECT id, name, email, password_hash FROM customers WHERE email = $1', [normalizedEmail]);
-      if (result.rows[0]) {
+      const result = await customerPool.query(
+        `SELECT id, name, email, password_hash, phone, address, city, state, pincode, landmark, gstin, created_at, updated_at, is_email_verified, email_verification_token, email_verification_expires_at, password_reset_token, password_reset_expires_at, last_login_at
+         FROM customers WHERE email = $1`,
+        [normalizedEmail]
+      );
+      const row = result.rows[0];
+      if (row) {
         return {
-          id: String(result.rows[0].id),
-          name: result.rows[0].name,
-          email: result.rows[0].email,
-          passwordHash: result.rows[0].password_hash,
+          id: String(row.id),
+          name: row.name,
+          email: row.email,
+          passwordHash: row.password_hash,
+          phone: row.phone || '',
+          address: row.address || '',
+          city: row.city || '',
+          state: row.state || '',
+          pincode: row.pincode || '',
+          landmark: row.landmark || '',
+          gstin: row.gstin || '',
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+          isEmailVerified: Boolean(row.is_email_verified),
+          emailVerificationToken: row.email_verification_token,
+          emailVerificationExpiresAt: row.email_verification_expires_at,
+          passwordResetToken: row.password_reset_token,
+          passwordResetExpiresAt: row.password_reset_expires_at,
+          lastLoginAt: row.last_login_at,
         } as CustomerRecord;
       }
     } catch {
@@ -154,20 +270,90 @@ async function findCustomerByEmail(email: string) {
   return customerMemoryStore.find((user) => user.email === normalizedEmail) || null;
 }
 
-async function saveCustomer(user: CustomerRecord) {
+async function findCustomerByVerificationToken(token: string) {
+  const normalizedToken = token.trim();
+  if (!normalizedToken) return null;
+
   if (customerPool) {
     try {
-      await customerPool.query(
-        'INSERT INTO customers (name, email, password_hash) VALUES ($1, $2, $3)',
-        [user.name, user.email, user.passwordHash]
+      const result = await customerPool.query(
+        `SELECT id, name, email, password_hash, phone, address, city, state, pincode, landmark, gstin, created_at, updated_at, is_email_verified, email_verification_token, email_verification_expires_at, password_reset_token, password_reset_expires_at, last_login_at
+         FROM customers WHERE email_verification_token = $1`,
+        [normalizedToken]
       );
-      return;
+      const row = result.rows[0];
+      if (row) {
+        return {
+          id: String(row.id),
+          name: row.name,
+          email: row.email,
+          passwordHash: row.password_hash,
+          phone: row.phone || '',
+          address: row.address || '',
+          city: row.city || '',
+          state: row.state || '',
+          pincode: row.pincode || '',
+          landmark: row.landmark || '',
+          gstin: row.gstin || '',
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+          isEmailVerified: Boolean(row.is_email_verified),
+          emailVerificationToken: row.email_verification_token,
+          emailVerificationExpiresAt: row.email_verification_expires_at,
+          passwordResetToken: row.password_reset_token,
+          passwordResetExpiresAt: row.password_reset_expires_at,
+          lastLoginAt: row.last_login_at,
+        } as CustomerRecord;
+      }
     } catch {
-      // Fall back to memory store.
+      // Ignore and fall back to memory store.
     }
   }
 
-  customerMemoryStore.push(user);
+  return customerMemoryStore.find((item) => item.emailVerificationToken === normalizedToken) || null;
+}
+
+async function findCustomerByResetToken(token: string) {
+  const normalizedToken = token.trim();
+  if (!normalizedToken) return null;
+
+  if (customerPool) {
+    try {
+      const result = await customerPool.query(
+        `SELECT id, name, email, password_hash, phone, address, city, state, pincode, landmark, gstin, created_at, updated_at, is_email_verified, email_verification_token, email_verification_expires_at, password_reset_token, password_reset_expires_at, last_login_at
+         FROM customers WHERE password_reset_token = $1`,
+        [normalizedToken]
+      );
+      const row = result.rows[0];
+      if (row) {
+        return {
+          id: String(row.id),
+          name: row.name,
+          email: row.email,
+          passwordHash: row.password_hash,
+          phone: row.phone || '',
+          address: row.address || '',
+          city: row.city || '',
+          state: row.state || '',
+          pincode: row.pincode || '',
+          landmark: row.landmark || '',
+          gstin: row.gstin || '',
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+          isEmailVerified: Boolean(row.is_email_verified),
+          emailVerificationToken: row.email_verification_token,
+          emailVerificationExpiresAt: row.email_verification_expires_at,
+          passwordResetToken: row.password_reset_token,
+          passwordResetExpiresAt: row.password_reset_expires_at,
+          lastLoginAt: row.last_login_at,
+        } as CustomerRecord;
+      }
+    } catch {
+      // Ignore and fall back to memory store.
+    }
+  }
+
+  return customerMemoryStore.find((item) => item.passwordResetToken === normalizedToken) || null;
 }
 
 async function listCustomers() {
@@ -191,6 +377,198 @@ async function listCustomers() {
     email: user.email,
     createdAt: null,
   }));
+}
+
+async function findCustomerById(customerId: string) {
+  const normalizedId = customerId.trim();
+  if (!normalizedId) return null;
+
+  if (customerPool) {
+    try {
+      const result = await customerPool.query(
+        `SELECT id, name, email, password_hash, phone, address, city, state, pincode, landmark, gstin, created_at, updated_at, is_email_verified, email_verification_token, email_verification_expires_at, password_reset_token, password_reset_expires_at, last_login_at
+         FROM customers WHERE id = $1`,
+        [normalizedId]
+      );
+      const row = result.rows[0];
+      if (row) {
+        return {
+          id: String(row.id),
+          name: row.name,
+          email: row.email,
+          passwordHash: row.password_hash,
+          phone: row.phone || '',
+          address: row.address || '',
+          city: row.city || '',
+          state: row.state || '',
+          pincode: row.pincode || '',
+          landmark: row.landmark || '',
+          gstin: row.gstin || '',
+          createdAt: row.created_at,
+          updatedAt: row.updated_at,
+          isEmailVerified: Boolean(row.is_email_verified),
+          emailVerificationToken: row.email_verification_token,
+          emailVerificationExpiresAt: row.email_verification_expires_at,
+          passwordResetToken: row.password_reset_token,
+          passwordResetExpiresAt: row.password_reset_expires_at,
+          lastLoginAt: row.last_login_at,
+        } as CustomerRecord;
+      }
+    } catch {
+      // Ignore and fall back to memory store.
+    }
+  }
+
+  return customerMemoryStore.find((user) => user.id === normalizedId) || null;
+}
+
+async function saveCustomer(user: CustomerRecord) {
+  const normalizedEmail = normalizeCustomerEmail(user.email);
+  const createdAt = user.createdAt || new Date().toISOString();
+  const updatedAt = user.updatedAt || createdAt;
+  const record: CustomerRecord = {
+    ...user,
+    email: normalizedEmail,
+    createdAt,
+    updatedAt,
+    isEmailVerified: Boolean(user.isEmailVerified),
+    emailVerificationToken: user.emailVerificationToken || null,
+    emailVerificationExpiresAt: user.emailVerificationExpiresAt || null,
+    passwordResetToken: user.passwordResetToken || null,
+    passwordResetExpiresAt: user.passwordResetExpiresAt || null,
+    lastLoginAt: user.lastLoginAt || null,
+  };
+
+  if (customerPool) {
+    try {
+      await customerPool.query(
+        `INSERT INTO customers (
+          id, name, email, password_hash, phone, address, city, state, pincode, landmark, gstin, created_at, updated_at, is_email_verified, email_verification_token, email_verification_expires_at, password_reset_token, password_reset_expires_at, last_login_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+        ON CONFLICT (email) DO UPDATE SET
+          name = EXCLUDED.name,
+          password_hash = EXCLUDED.password_hash,
+          phone = EXCLUDED.phone,
+          address = EXCLUDED.address,
+          city = EXCLUDED.city,
+          state = EXCLUDED.state,
+          pincode = EXCLUDED.pincode,
+          landmark = EXCLUDED.landmark,
+          gstin = EXCLUDED.gstin,
+          updated_at = EXCLUDED.updated_at,
+          is_email_verified = EXCLUDED.is_email_verified,
+          email_verification_token = EXCLUDED.email_verification_token,
+          email_verification_expires_at = EXCLUDED.email_verification_expires_at,
+          password_reset_token = EXCLUDED.password_reset_token,
+          password_reset_expires_at = EXCLUDED.password_reset_expires_at,
+          last_login_at = EXCLUDED.last_login_at`,
+        [
+          record.id,
+          record.name,
+          record.email,
+          record.passwordHash,
+          record.phone || '',
+          record.address || '',
+          record.city || '',
+          record.state || '',
+          record.pincode || '',
+          record.landmark || '',
+          record.gstin || '',
+          record.createdAt,
+          record.updatedAt,
+          record.isEmailVerified ? true : false,
+          record.emailVerificationToken || null,
+          record.emailVerificationExpiresAt || null,
+          record.passwordResetToken || null,
+          record.passwordResetExpiresAt || null,
+          record.lastLoginAt || null,
+        ]
+      );
+      return;
+    } catch {
+      // Fall back to memory store.
+    }
+  }
+
+  const existingIndex = customerMemoryStore.findIndex((item) => item.email === normalizedEmail);
+  if (existingIndex >= 0) {
+    customerMemoryStore[existingIndex] = record;
+  } else {
+    customerMemoryStore.push(record);
+  }
+}
+
+async function saveCustomerOrder(customerId: string, orderData: Order) {
+  const normalizedCustomerId = customerId.trim();
+  const orderId = String(orderData.id || `KMC-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`);
+  const record: CustomerOrderRecord = {
+    id: `order-${Date.now()}`,
+    customerId: normalizedCustomerId,
+    orderId,
+    orderPayload: orderData,
+    createdAt: new Date().toISOString(),
+  };
+
+  if (customerPool) {
+    try {
+      await customerPool.query(
+        `INSERT INTO customer_orders (id, customer_id, order_id, order_payload, created_at)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (order_id) DO UPDATE SET
+           customer_id = EXCLUDED.customer_id,
+           order_payload = EXCLUDED.order_payload,
+           created_at = EXCLUDED.created_at`,
+        [record.id, record.customerId, record.orderId, JSON.stringify(record.orderPayload), record.createdAt]
+      );
+      return;
+    } catch {
+      // Fall back to memory store.
+    }
+  }
+
+  customerOrderMemoryStore.push(record);
+}
+
+async function findCustomerOrderById(customerId: string, orderId: string) {
+  const normalizedCustomerId = customerId.trim();
+  const normalizedOrderId = orderId.trim();
+  if (!normalizedCustomerId || !normalizedOrderId) return null;
+
+  if (customerPool) {
+    try {
+      const result = await customerPool.query(
+        'SELECT order_payload FROM customer_orders WHERE customer_id = $1 AND order_id = $2',
+        [normalizedCustomerId, normalizedOrderId]
+      );
+      const row = result.rows[0];
+      if (row) return row.order_payload as Order;
+    } catch {
+      // Fall back to memory store.
+    }
+  }
+
+  return customerOrderMemoryStore.find((item) => item.customerId === normalizedCustomerId && item.orderId === normalizedOrderId)?.orderPayload || null;
+}
+
+async function listCustomerOrders(customerId: string) {
+  const normalizedCustomerId = customerId.trim();
+  if (!normalizedCustomerId) return [];
+
+  if (customerPool) {
+    try {
+      const result = await customerPool.query(
+        'SELECT order_payload FROM customer_orders WHERE customer_id = $1 ORDER BY created_at DESC',
+        [normalizedCustomerId]
+      );
+      return result.rows.map((row) => row.order_payload as Order);
+    } catch {
+      // Fall back to memory store.
+    }
+  }
+
+  return customerOrderMemoryStore
+    .filter((item) => item.customerId === normalizedCustomerId)
+    .map((item) => item.orderPayload);
 }
 
 async function loadAdminAuthRecord() {
@@ -276,7 +654,7 @@ async function startServer() {
       return res.status(400).json({ error: 'Email and password are required.' });
     }
 
-    const normalizedEmail = String(email).trim().toLowerCase();
+    const normalizedEmail = normalizeCustomerEmail(String(email));
     const normalizedName = String(name || 'Customer').trim();
 
     const existing = await findCustomerByEmail(normalizedEmail);
@@ -289,14 +667,19 @@ async function startServer() {
       name: normalizedName,
       email: normalizedEmail,
       passwordHash: hashPassword(String(password)),
+      isEmailVerified: false,
+      emailVerificationToken: createToken(),
+      emailVerificationExpiresAt: createExpiryTimestamp(24),
     };
 
     await saveCustomer(customer);
 
     res.status(201).json({
       success: true,
-      message: 'Account created successfully.',
+      requiresVerification: true,
+      message: 'Account created. Please verify your email to activate the account.',
       user: { id: customer.id, name: customer.name, email: customer.email },
+      verificationToken: customer.emailVerificationToken,
     });
   });
 
@@ -306,17 +689,149 @@ async function startServer() {
       return res.status(400).json({ error: 'Email and password are required.' });
     }
 
-    const normalizedEmail = String(email).trim().toLowerCase();
+    const normalizedEmail = normalizeCustomerEmail(String(email));
     const customer = await findCustomerByEmail(normalizedEmail);
     if (!customer || !verifyPassword(String(password), customer.passwordHash)) {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
 
+    customer.lastLoginAt = new Date().toISOString();
+    customer.updatedAt = new Date().toISOString();
+    await saveCustomer(customer);
+
     res.json({
       success: true,
-      message: 'Login successful.',
+      requiresVerification: !customer.isEmailVerified,
+      message: customer.isEmailVerified ? 'Login successful.' : 'Please verify your email before continuing.',
       user: { id: customer.id, name: customer.name, email: customer.email },
+      verificationToken: customer.emailVerificationToken,
     });
+  });
+
+  app.post('/api/customer/auth/request-verification', async (req, res) => {
+    const { email } = req.body || {};
+    if (!email) return res.status(400).json({ error: 'Email is required.' });
+
+    const normalizedEmail = normalizeCustomerEmail(String(email));
+    const customer = await findCustomerByEmail(normalizedEmail);
+    if (!customer) return res.status(404).json({ error: 'Customer not found.' });
+
+    customer.emailVerificationToken = createToken();
+    customer.emailVerificationExpiresAt = createExpiryTimestamp(24);
+    customer.updatedAt = new Date().toISOString();
+    await saveCustomer(customer);
+
+    res.json({
+      success: true,
+      message: 'A new verification link was prepared.',
+      verificationToken: customer.emailVerificationToken,
+    });
+  });
+
+  app.post('/api/customer/auth/verify-email', async (req, res) => {
+    const { token, email } = req.body || {};
+    if (!token) return res.status(400).json({ error: 'Verification token is required.' });
+
+    const normalizedEmail = email ? normalizeCustomerEmail(String(email)) : '';
+    const customer = normalizedEmail ? await findCustomerByEmail(normalizedEmail) : null;
+    const target = customer || await findCustomerByVerificationToken(String(token));
+
+    if (!target) return res.status(404).json({ error: 'Verification token not found.' });
+    if (target.emailVerificationExpiresAt && new Date(target.emailVerificationExpiresAt).getTime() < Date.now()) {
+      return res.status(410).json({ error: 'Verification token has expired.' });
+    }
+
+    target.isEmailVerified = true;
+    target.emailVerificationToken = null;
+    target.emailVerificationExpiresAt = null;
+    target.updatedAt = new Date().toISOString();
+    await saveCustomer(target);
+
+    res.json({ success: true, message: 'Email verified successfully.' });
+  });
+
+  app.post('/api/customer/auth/forgot-password', async (req, res) => {
+    const { email } = req.body || {};
+    if (!email) return res.status(400).json({ error: 'Email is required.' });
+
+    const normalizedEmail = normalizeCustomerEmail(String(email));
+    const customer = await findCustomerByEmail(normalizedEmail);
+    if (!customer) return res.status(404).json({ error: 'Customer not found.' });
+
+    customer.passwordResetToken = createToken();
+    customer.passwordResetExpiresAt = createExpiryTimestamp(2);
+    customer.updatedAt = new Date().toISOString();
+    await saveCustomer(customer);
+
+    res.json({
+      success: true,
+      message: 'A password reset token was prepared for this account.',
+      resetToken: customer.passwordResetToken,
+    });
+  });
+
+  app.post('/api/customer/auth/reset-password', async (req, res) => {
+    const { token, newPassword } = req.body || {};
+    if (!token || !newPassword) return res.status(400).json({ error: 'Token and new password are required.' });
+
+    const target = await findCustomerByResetToken(String(token));
+
+    if (!target) return res.status(404).json({ error: 'Reset token not found.' });
+    if (target.passwordResetExpiresAt && new Date(target.passwordResetExpiresAt).getTime() < Date.now()) {
+      return res.status(410).json({ error: 'Reset token has expired.' });
+    }
+
+    target.passwordHash = hashPassword(String(newPassword));
+    target.passwordResetToken = null;
+    target.passwordResetExpiresAt = null;
+    target.updatedAt = new Date().toISOString();
+    await saveCustomer(target);
+
+    res.json({ success: true, message: 'Password updated successfully.' });
+  });
+
+  app.get('/api/customer/profile', async (req, res) => {
+    const customerId = String(req.query.customerId || '');
+    const customerEmail = String(req.query.email || '');
+    if (!customerId && !customerEmail) return res.status(400).json({ error: 'Customer id or email is required.' });
+
+    const customer = customerId ? await findCustomerById(customerId) : await findCustomerByEmail(customerEmail);
+    if (!customer) return res.status(404).json({ error: 'Customer not found.' });
+
+    res.json({ success: true, customer: buildCustomerProfilePayload(customer) });
+  });
+
+  app.put('/api/customer/profile', async (req, res) => {
+    const { customerId, email, ...profileData } = req.body || {};
+    const resolvedCustomerId = String(customerId || '');
+    const resolvedEmail = String(email || '');
+    if (!resolvedCustomerId && !resolvedEmail) return res.status(400).json({ error: 'Customer id or email is required.' });
+
+    const existing = resolvedCustomerId ? await findCustomerById(resolvedCustomerId) : await findCustomerByEmail(resolvedEmail);
+    if (!existing) return res.status(404).json({ error: 'Customer not found.' });
+
+    const updated: CustomerRecord = {
+      ...existing,
+      ...profileData,
+      email: normalizedCustomerEmail(String(profileData.email || existing.email)),
+      passwordHash: existing.passwordHash,
+      updatedAt: new Date().toISOString(),
+    };
+
+    await saveCustomer(updated);
+    res.json({ success: true, customer: buildCustomerProfilePayload(updated) });
+  });
+
+  app.get('/api/customer/orders', async (req, res) => {
+    const customerId = String(req.query.customerId || '');
+    const customerEmail = String(req.query.email || '');
+    if (!customerId && !customerEmail) return res.status(400).json({ error: 'Customer id or email is required.' });
+
+    const customer = customerId ? await findCustomerById(customerId) : await findCustomerByEmail(customerEmail);
+    if (!customer) return res.status(404).json({ error: 'Customer not found.' });
+
+    const orders = await listCustomerOrders(customer.id);
+    res.json({ success: true, orders });
   });
 
   app.get('/api/customer/auth/customers', async (req, res) => {
@@ -623,13 +1138,50 @@ async function startServer() {
     res.json(ordersData);
   });
 
-  app.get('/api/orders/:id', (req, res) => {
+  app.get('/api/orders/:id', async (req, res) => {
+    const customerId = String(req.query.customerId || '');
+    const customerEmail = String(req.query.customerEmail || '');
+
+    if (customerId || customerEmail) {
+      const customer = customerId ? await findCustomerById(customerId) : await findCustomerByEmail(normalizeCustomerEmail(customerEmail));
+      if (!customer) return res.status(404).json({ error: 'Customer not found' });
+
+      const order = await findCustomerOrderById(customer.id, req.params.id);
+      if (!order) return res.status(404).json({ error: 'Order not found for this customer' });
+      return res.json(order);
+    }
+
     const order = ordersData.find((o) => o.id.toLowerCase() === req.params.id.toLowerCase());
     if (!order) return res.status(404).json({ error: 'Order not found' });
     res.json(order);
   });
 
-  app.post('/api/orders', (req, res) => {
+  app.post('/api/orders', async (req, res) => {
+    const customerId = typeof req.body.customerId === 'string' ? req.body.customerId : '';
+    const customerEmail = typeof req.body.customerEmail === 'string' ? req.body.customerEmail : '';
+    let customerProfile: CustomerRecord | null = null;
+
+    if (customerId) {
+      customerProfile = await findCustomerById(customerId);
+    }
+    if (!customerProfile && customerEmail) {
+      customerProfile = await findCustomerByEmail(normalizeCustomerEmail(customerEmail));
+    }
+
+    const incomingCustomer = typeof req.body.customer === 'object' && req.body.customer ? req.body.customer : {};
+    const normalizedCustomer = {
+      fullName: String(incomingCustomer.fullName || customerProfile?.name || 'Customer'),
+      phone: String(incomingCustomer.phone || customerProfile?.phone || ''),
+      email: String(incomingCustomer.email || customerProfile?.email || customerEmail || ''),
+      address: String(incomingCustomer.address || customerProfile?.address || ''),
+      city: String(incomingCustomer.city || customerProfile?.city || ''),
+      state: String(incomingCustomer.state || customerProfile?.state || ''),
+      pincode: String(incomingCustomer.pincode || customerProfile?.pincode || ''),
+      landmark: String(incomingCustomer.landmark || customerProfile?.landmark || ''),
+      gstin: String(incomingCustomer.gstin || customerProfile?.gstin || ''),
+      notes: String(incomingCustomer.notes || ''),
+    };
+
     const orderId = `KMC-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
     const newOrder: Order = {
       id: orderId,
@@ -647,8 +1199,37 @@ async function startServer() {
         },
       ],
       ...req.body,
+      customer: normalizedCustomer,
+      subtotal: Number(req.body.subtotal || 0),
+      gstTotal: Number(req.body.gstTotal || 0),
+      shippingCharge: Number(req.body.shippingCharge || 0),
+      discount: Number(req.body.discount || 0),
+      grandTotal: Number(req.body.grandTotal || 0),
     };
+
     ordersData.unshift(newOrder);
+
+    if (customerProfile) {
+      const updatedProfile: CustomerRecord = {
+        ...customerProfile,
+        name: normalizedCustomer.fullName || customerProfile.name,
+        email: normalizeCustomerEmail(normalizedCustomer.email || customerProfile.email),
+        phone: normalizedCustomer.phone || customerProfile.phone || '',
+        address: normalizedCustomer.address || customerProfile.address || '',
+        city: normalizedCustomer.city || customerProfile.city || '',
+        state: normalizedCustomer.state || customerProfile.state || '',
+        pincode: normalizedCustomer.pincode || customerProfile.pincode || '',
+        landmark: normalizedCustomer.landmark || customerProfile.landmark || '',
+        gstin: normalizedCustomer.gstin || customerProfile.gstin || '',
+        updatedAt: new Date().toISOString(),
+      };
+      await saveCustomer(updatedProfile);
+    }
+
+    if (customerProfile?.id) {
+      await saveCustomerOrder(customerProfile.id, newOrder);
+    }
+
     res.status(201).json(newOrder);
   });
 

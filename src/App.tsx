@@ -100,11 +100,16 @@ export default function App() {
     }
   });
   const [isCustomerAuthOpen, setIsCustomerAuthOpen] = useState(false);
-  const [customerAuthMode, setCustomerAuthMode] = useState<'login' | 'register'>('login');
+  const [customerAuthMode, setCustomerAuthMode] = useState<'login' | 'register' | 'forgotPassword' | 'verifyEmail'>('login');
   const [customerAuthEmail, setCustomerAuthEmail] = useState('');
   const [customerAuthPassword, setCustomerAuthPassword] = useState('');
   const [customerAuthName, setCustomerAuthName] = useState('');
+  const [customerAuthVerifyToken, setCustomerAuthVerifyToken] = useState('');
+  const [customerAuthResetToken, setCustomerAuthResetToken] = useState('');
+  const [customerAuthNewPassword, setCustomerAuthNewPassword] = useState('');
   const [customerAuthMessage, setCustomerAuthMessage] = useState('');
+  const [customerProfile, setCustomerProfile] = useState<any | null>(null);
+  const [customerOrders, setCustomerOrders] = useState<Order[]>([]);
   const [routePath, setRoutePath] = useState<string>(() => window.location.pathname || '/');
 
   // Admin Encryption & Auth State
@@ -141,11 +146,53 @@ export default function App() {
     setIsQuotationModalOpen(true);
   };
 
+  const refreshCustomerAccount = async (user: { id: string; email: string }) => {
+    try {
+      const [profileRes, ordersRes] = await Promise.all([
+        api.getCustomerProfile(user.id),
+        api.getCustomerOrders(user.id),
+      ]);
+      setCustomerProfile(profileRes.customer || null);
+      setCustomerOrders(ordersRes.orders || []);
+    } catch (error) {
+      console.error(error);
+    }
+  };
+
   const handleCustomerAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setCustomerAuthMessage('');
 
     try {
+      if (customerAuthMode === 'forgotPassword') {
+        if (customerAuthResetToken.trim() && customerAuthNewPassword) {
+          const response = await api.customerAuthResetPassword({
+            token: customerAuthResetToken.trim(),
+            newPassword: customerAuthNewPassword,
+          });
+          setCustomerAuthMessage(response.message || 'Password updated successfully.');
+          setCustomerAuthMode('login');
+          setCustomerAuthResetToken('');
+          setCustomerAuthNewPassword('');
+          return;
+        }
+
+        const response = await api.customerAuthForgotPassword({ email: customerAuthEmail.trim() });
+        setCustomerAuthMessage(response.message || 'Password reset request sent.');
+        setCustomerAuthResetToken(response.resetToken || '');
+        return;
+      }
+
+      if (customerAuthMode === 'verifyEmail') {
+        const response = await api.customerAuthVerifyEmail({ email: customerAuthEmail.trim(), token: customerAuthVerifyToken.trim() });
+        setCustomerAuthMessage(response.message || 'Email verified.');
+        if (response.success) {
+          setCustomerAuthMode('login');
+          setCustomerAuthVerifyToken('');
+        }
+        return;
+      }
+
       const payload = {
         email: customerAuthEmail.trim(),
         password: customerAuthPassword,
@@ -162,7 +209,16 @@ export default function App() {
         setCustomerAuthEmail('');
         setCustomerAuthPassword('');
         setCustomerAuthName('');
-        setCustomerAuthMessage(response.message);
+        setCustomerAuthVerifyToken('');
+        setCustomerAuthMessage(response.message || 'Authentication successful');
+
+        if (response.requiresVerification) {
+          setCustomerAuthMode('verifyEmail');
+          setCustomerAuthVerifyToken(response.verificationToken || '');
+          return;
+        }
+
+        await refreshCustomerAccount(response.user);
         setIsCustomerAuthOpen(false);
       } else {
         setCustomerAuthMessage(response.message || 'Authentication failed');
@@ -256,9 +312,17 @@ export default function App() {
         localStorage.setItem('kmc_customer_session', JSON.stringify(customerSession));
       } else {
         localStorage.removeItem('kmc_customer_session');
+        setCustomerProfile(null);
+        setCustomerOrders([]);
       }
     } catch (e) {
       console.error(e);
+    }
+  }, [customerSession]);
+
+  useEffect(() => {
+    if (customerSession) {
+      refreshCustomerAccount(customerSession);
     }
   }, [customerSession]);
 
@@ -313,11 +377,14 @@ export default function App() {
     setCartItems(cartItems.filter((item) => item.id !== id));
   };
 
-  const handleOrderCompleted = (newOrder: Order) => {
+  const handleOrderCompleted = async (newOrder: Order) => {
     setOrders([newOrder, ...orders]);
     setCartItems([]);
     setPaymentModalOrder(newOrder);
     setIsPaymentModalOpen(true);
+    if (customerSession) {
+      await refreshCustomerAccount(customerSession);
+    }
   };
 
   // Filtered Products List
@@ -494,22 +561,68 @@ export default function App() {
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
-                  Password
-                </label>
-                <div className="flex items-center rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
-                  <Lock className="mr-2 h-4 w-4 text-slate-500" />
+              {(customerAuthMode === 'login' || customerAuthMode === 'register') && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
+                    Password
+                  </label>
+                  <div className="flex items-center rounded-xl border border-slate-800 bg-slate-950 px-3 py-2">
+                    <Lock className="mr-2 h-4 w-4 text-slate-500" />
+                    <input
+                      type="password"
+                      required={customerAuthMode !== 'forgotPassword'}
+                      value={customerAuthPassword}
+                      onChange={(e) => setCustomerAuthPassword(e.target.value)}
+                      className="w-full bg-transparent text-sm text-white outline-none"
+                      placeholder="Enter your password"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {customerAuthMode === 'forgotPassword' && (
+                <>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
+                      Reset Token
+                    </label>
+                    <input
+                      type="text"
+                      value={customerAuthResetToken}
+                      onChange={(e) => setCustomerAuthResetToken(e.target.value)}
+                      className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white outline-none"
+                      placeholder="Paste reset token"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
+                      New Password
+                    </label>
+                    <input
+                      type="password"
+                      value={customerAuthNewPassword}
+                      onChange={(e) => setCustomerAuthNewPassword(e.target.value)}
+                      className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white outline-none"
+                      placeholder="Enter a new password"
+                    />
+                  </div>
+                </>
+              )}
+
+              {customerAuthMode === 'verifyEmail' && (
+                <div>
+                  <label className="mb-1 block text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
+                    Verification Token
+                  </label>
                   <input
-                    type="password"
-                    required
-                    value={customerAuthPassword}
-                    onChange={(e) => setCustomerAuthPassword(e.target.value)}
-                    className="w-full bg-transparent text-sm text-white outline-none"
-                    placeholder="Enter your password"
+                    type="text"
+                    value={customerAuthVerifyToken}
+                    onChange={(e) => setCustomerAuthVerifyToken(e.target.value)}
+                    className="w-full rounded-xl border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white outline-none"
+                    placeholder="Paste verification token"
                   />
                 </div>
-              </div>
+              )}
 
               {customerAuthMessage && (
                 <div className="rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-slate-300">
@@ -517,11 +630,44 @@ export default function App() {
                 </div>
               )}
 
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                {customerAuthMode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomerAuthMode('forgotPassword');
+                      setCustomerAuthMessage('');
+                    }}
+                    className="text-blue-400 hover:text-blue-300"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+                {customerAuthMode !== 'verifyEmail' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomerAuthMode('verifyEmail');
+                      setCustomerAuthMessage('');
+                    }}
+                    className="text-slate-400 hover:text-white"
+                  >
+                    Verify email
+                  </button>
+                )}
+              </div>
+
               <button
                 type="submit"
                 className="w-full rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500"
               >
-                {customerAuthMode === 'login' ? 'Sign In' : 'Create Account'}
+                {customerAuthMode === 'login'
+                  ? 'Sign In'
+                  : customerAuthMode === 'register'
+                    ? 'Create Account'
+                    : customerAuthMode === 'forgotPassword'
+                      ? 'Send Reset Link'
+                      : 'Verify Email'}
               </button>
             </form>
           </div>
@@ -762,6 +908,7 @@ export default function App() {
         isOpen={isCheckoutOpen}
         onClose={() => setIsCheckoutOpen(false)}
         cartItems={cartItems}
+        customerSession={customerSession}
         onOrderCompleted={handleOrderCompleted}
       />
 
@@ -780,6 +927,9 @@ export default function App() {
         isOpen={isOrderTrackerOpen}
         onClose={() => setIsOrderTrackerOpen(false)}
         recentOrders={orders}
+        customerUser={customerSession}
+        customerProfile={customerProfile}
+        customerOrders={customerOrders}
         onOpenPaymentModal={handleOpenPaymentModal}
       />
     </div>

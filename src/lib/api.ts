@@ -20,17 +20,51 @@ async function fetchJson<T>(url: string, options?: RequestInit): Promise<T> {
 
 export const api = {
   customerAuthRegister: (payload: { email: string; password: string; name?: string }) =>
-    fetchJson<{ success: boolean; message: string; user: { id: string; name: string; email: string } }>('/api/customer/auth/register', {
+    fetchJson<{ success: boolean; message: string; requiresVerification?: boolean; user: { id: string; name: string; email: string }; verificationToken?: string }>('/api/customer/auth/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
   customerAuthLogin: (payload: { email: string; password: string }) =>
-    fetchJson<{ success: boolean; message: string; user: { id: string; name: string; email: string } }>('/api/customer/auth/login', {
+    fetchJson<{ success: boolean; message: string; requiresVerification?: boolean; user: { id: string; name: string; email: string }; verificationToken?: string }>('/api/customer/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
+  customerAuthRequestVerification: (payload: { email: string }) =>
+    fetchJson<{ success: boolean; message: string; verificationToken?: string }>('/api/customer/auth/request-verification', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  customerAuthVerifyEmail: (payload: { email?: string; token: string }) =>
+    fetchJson<{ success: boolean; message: string }>('/api/customer/auth/verify-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  customerAuthForgotPassword: (payload: { email: string }) =>
+    fetchJson<{ success: boolean; message: string; resetToken?: string }>('/api/customer/auth/forgot-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  customerAuthResetPassword: (payload: { token: string; newPassword: string }) =>
+    fetchJson<{ success: boolean; message: string }>('/api/customer/auth/reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  getCustomerProfile: (customerId: string) =>
+    fetchJson<{ success: boolean; customer: any }>('/api/customer/profile?customerId=' + encodeURIComponent(customerId)),
+  updateCustomerProfile: (payload: { customerId: string; [key: string]: any }) =>
+    fetchJson<{ success: boolean; customer: any }>('/api/customer/profile', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  getCustomerOrders: (customerId: string) =>
+    fetchJson<{ success: boolean; orders: Order[] }>('/api/customer/orders?customerId=' + encodeURIComponent(customerId)),
 
   // Settings
   getSettings: () => fetchJson<PlatformSettings>('/api/settings'),
@@ -161,7 +195,12 @@ export const api = {
 
   // Orders
   getOrders: () => fetchJson<Order[]>('/api/orders'),
-  getOrderById: (id: string) => fetchJson<Order>(`/api/orders/${id}`),
+  getOrderById: (id: string, customerId?: string) => {
+    const query = new URLSearchParams();
+    if (customerId) query.append('customerId', customerId);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return fetchJson<Order>(`/api/orders/${encodeURIComponent(id)}${suffix}`);
+  },
   createOrder: (orderData: Partial<Order>) =>
     fetchJson<Order>('/api/orders', {
       method: 'POST',

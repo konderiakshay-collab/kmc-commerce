@@ -1388,7 +1388,7 @@ export const AdminCMS: React.FC<AdminCMSProps> = ({
                           {ord.status}
                         </span>
                       </div>
-                      <div className="text-white font-bold text-xs mt-1.5">{ord.customer.fullName} ({ord.customer.phone})</div>
+                      <div className="text-white font-bold text-xs mt-1.5">{ord.customer.fullName || 'Customer'} ({ord.customer.phone})</div>
                       <div className="text-slate-400">{ord.customer.address}, {ord.customer.city}</div>
                       
                       {/* UPI Payment Metadata */}
@@ -1492,7 +1492,7 @@ export const AdminCMS: React.FC<AdminCMSProps> = ({
               {orders.map((o) => (
                 <div key={o.id} className="p-3 bg-slate-900 border border-slate-800 rounded-lg flex justify-between">
                   <div>
-                    <div className="font-bold text-white">{o.customer.fullName}</div>
+                    <div className="font-bold text-white">{o.customer.fullName || 'Customer'}</div>
                     <div className="text-slate-400">{o.customer.phone} | {o.customer.email || 'No email'}</div>
                   </div>
                   <div className="text-right text-slate-400">

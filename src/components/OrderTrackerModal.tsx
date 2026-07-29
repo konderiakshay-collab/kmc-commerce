@@ -18,6 +18,20 @@ interface OrderTrackerModalProps {
   isOpen: boolean;
   onClose: () => void;
   recentOrders: Order[];
+  customerUser?: { id: string; name: string; email: string } | null;
+  customerProfile?: {
+    id?: string;
+    name?: string;
+    email?: string;
+    phone?: string;
+    address?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
+    gstin?: string;
+    isEmailVerified?: boolean;
+  } | null;
+  customerOrders?: Order[];
   onOpenPaymentModal?: (order: Order) => void;
 }
 
@@ -25,13 +39,16 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
   isOpen,
   onClose,
   recentOrders,
+  customerUser,
+  customerProfile,
+  customerOrders,
   onOpenPaymentModal,
 }) => {
   if (!isOpen) return null;
 
   const [orderIdInput, setOrderIdInput] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(
-    recentOrders[0] || null
+    (customerOrders && customerOrders[0]) || recentOrders[0] || null
   );
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -40,13 +57,14 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
     setErrorMsg('');
 
     try {
-      const found = await api.getOrderById(orderIdInput.trim());
+      const found = await api.getOrderById(orderIdInput.trim(), customerUser?.id);
       setSelectedOrder(found);
     } catch {
       setErrorMsg(`No order found matching ID "${orderIdInput}". Please check your Order ID.`);
     }
   };
 
+  const visibleOrders = customerUser ? (customerOrders?.length ? customerOrders : recentOrders) : recentOrders;
   const productStages = ['Pending', 'Payment Verified', 'Packing', 'Completed'];
   const projectStages = [
     'Starter Pack Purchased',
@@ -87,7 +105,7 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
           </div>
           <div>
             <strong>Billed To:</strong><br/>
-            ${selectedOrder.customer.fullName}<br/>
+            ${(selectedOrder.customer.fullName || 'Customer')}<br/>
             ${selectedOrder.customer.address}, ${selectedOrder.customer.city}, ${selectedOrder.customer.state} - ${selectedOrder.customer.pincode}<br/>
             Phone: ${selectedOrder.customer.phone} ${selectedOrder.customer.gstin ? `| GSTIN: ${selectedOrder.customer.gstin}` : ''}
           </div>
@@ -172,11 +190,33 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
             </div>
           )}
 
+          {customerUser && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="text-[11px] font-mono font-bold uppercase tracking-[0.2em] text-slate-500">
+                Customer Profile
+              </div>
+              <div className="mt-2 flex flex-col gap-1 text-sm text-slate-700">
+                <div className="font-semibold text-slate-900">{customerProfile?.name || customerUser.name}</div>
+                <div>{customerProfile?.email || customerUser.email}</div>
+                {customerProfile?.phone && <div>Phone: {customerProfile.phone}</div>}
+                {(customerProfile?.address || customerProfile?.city) && (
+                  <div>
+                    {customerProfile.address}{customerProfile.address && customerProfile.city ? ', ' : ''}
+                    {customerProfile.city}{customerProfile.state ? `, ${customerProfile.state}` : ''}
+                  </div>
+                )}
+                <div className="text-xs text-slate-500">
+                  {customerProfile?.isEmailVerified ? 'Email verified' : 'Email verification pending'}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Quick Recent Order Chips */}
-          {recentOrders.length > 0 && (
-            <div className="flex items-center space-x-2 text-xs font-mono">
-              <span className="text-slate-400">Recent Orders:</span>
-              {recentOrders.slice(0, 3).map((o) => (
+          {visibleOrders.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+              <span className="text-slate-400">{customerUser ? 'Your Orders:' : 'Recent Orders:'}</span>
+              {visibleOrders.slice(0, 3).map((o) => (
                 <button
                   key={o.id}
                   onClick={() => setSelectedOrder(o)}
@@ -201,7 +241,7 @@ export const OrderTrackerModal: React.FC<OrderTrackerModalProps> = ({
                     ORDER #{selectedOrder.id}
                   </div>
                   <div className="text-sm font-bold text-slate-900 mt-0.5">
-                    {selectedOrder.customer.fullName}
+                    {selectedOrder.customer.fullName || 'Customer'}
                   </div>
                   <div className="text-xs text-slate-500 font-mono">
                     Placed on: {new Date(selectedOrder.createdAt).toLocaleString()}
