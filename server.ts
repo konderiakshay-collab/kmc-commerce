@@ -4,6 +4,7 @@ import path from 'path';
 import { randomBytes, scryptSync, timingSafeEqual } from 'crypto';
 import { Pool } from 'pg';
 import { createServer as createViteServer } from 'vite';
+import { createClient } from '@supabase/supabase-js';
 import {
   INITIAL_PRODUCTS,
   INITIAL_PROJECTS,
@@ -65,15 +66,6 @@ interface CustomerOrderRecord {
   createdAt: string;
 }
 
-interface AdminAuthRecord {
-  email: string;
-  emailHash: string;
-  hash: string;
-  salt: string;
-  iterations: number;
-  createdAt: string;
-}
-
 function normalizeCustomerEmail(email: string): string {
   return email.trim().toLowerCase();
 }
@@ -106,7 +98,6 @@ function buildCustomerProfilePayload(record: CustomerRecord) {
 
 const customerMemoryStore: CustomerRecord[] = [];
 const customerOrderMemoryStore: CustomerOrderRecord[] = [];
-const adminAuthMemoryStore: AdminAuthRecord[] = [];
 const customerPool = process.env.DATABASE_URL || process.env.PGHOST ? new Pool({
   connectionString: process.env.DATABASE_URL,
   host: process.env.PGHOST,
@@ -116,6 +107,10 @@ const customerPool = process.env.DATABASE_URL || process.env.PGHOST ? new Pool({
   database: process.env.PGDATABASE,
   ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : undefined,
 }) : null;
+
+const supabaseAdminUrl = process.env.VITE_SUPABASE_URL || '';
+const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const supabaseAdmin = supabaseAdminUrl && supabaseServiceRoleKey ? createClient(supabaseAdminUrl, supabaseServiceRoleKey) : null;
 
 function hashPassword(password: string): string {
   const salt = randomBytes(16).toString('hex');
@@ -138,26 +133,6 @@ function verifyPassword(password: string, storedHash: string): boolean {
 
 function normalizeAdminEmail(email: string): string {
   return email.trim().toLowerCase();
-}
-
-function normalizeAdminPasscode(passcode: string): string {
-  return passcode.trim();
-}
-
-function sha256Hex(value: string): string {
-  return require('crypto').createHash('sha256').update(value).digest('hex');
-}
-
-function deriveCredentialHash(email: string, passcode: string, salt: string, iterations: number): string {
-  const normalizedEmail = normalizeAdminEmail(email);
-  const normalizedPasscode = normalizeAdminPasscode(passcode);
-  const passwordBuffer = Buffer.from(`${normalizedEmail}:${normalizedPasscode}`, 'utf8');
-  const saltBuffer = Buffer.from(salt.match(/.{1,2}/g)?.map((chunk) => parseInt(chunk, 16)) || []);
-  return require('crypto').pbkdf2Sync(passwordBuffer, saltBuffer, iterations, 32, 'sha256').toString('hex');
-}
-
-function createAdminSalt(): string {
-  return randomBytes(16).toString('hex');
 }
 
 async function initializeCustomerStore() {
@@ -210,17 +185,6 @@ async function initializeCustomerStore() {
         customer_id TEXT NOT NULL,
         order_id TEXT UNIQUE NOT NULL,
         order_payload JSONB NOT NULL,
-        created_at TIMESTAMP DEFAULT NOW()
-      )
-    `);
-    await customerPool.query(`
-      CREATE TABLE IF NOT EXISTS admin_credentials (
-        id SERIAL PRIMARY KEY,
-        email TEXT UNIQUE NOT NULL,
-        email_hash TEXT NOT NULL,
-        hash TEXT NOT NULL,
-        salt TEXT NOT NULL,
-        iterations INT NOT NULL,
         created_at TIMESTAMP DEFAULT NOW()
       )
     `);
@@ -529,27 +493,6 @@ async function saveCustomerOrder(customerId: string, orderData: Order) {
   customerOrderMemoryStore.push(record);
 }
 
-async function findCustomerOrderById(customerId: string, orderId: string) {
-  const normalizedCustomerId = customerId.trim();
-  const normalizedOrderId = orderId.trim();
-  if (!normalizedCustomerId || !normalizedOrderId) return null;
-
-  if (customerPool) {
-    try {
-      const result = await customerPool.query(
-        'SELECT order_payload FROM customer_orders WHERE customer_id = $1 AND order_id = $2',
-        [normalizedCustomerId, normalizedOrderId]
-      );
-      const row = result.rows[0];
-      if (row) return row.order_payload as Order;
-    } catch {
-      // Fall back to memory store.
-    }
-  }
-
-  return customerOrderMemoryStore.find((item) => item.customerId === normalizedCustomerId && item.orderId === normalizedOrderId)?.orderPayload || null;
-}
-
 async function listCustomerOrders(customerId: string) {
   const normalizedCustomerId = customerId.trim();
   if (!normalizedCustomerId) return [];
@@ -571,66 +514,6 @@ async function listCustomerOrders(customerId: string) {
     .map((item) => item.orderPayload);
 }
 
-async function loadAdminAuthRecord() {
-  if (customerPool) {
-    try {
-      const result = await customerPool.query('SELECT email, email_hash, hash, salt, iterations, created_at FROM admin_credentials ORDER BY created_at DESC LIMIT 1');
-      const row = result.rows[0];
-      if (row) {
-        return {
-          email: row.email,
-          emailHash: row.email_hash,
-          hash: row.hash,
-          salt: row.salt,
-          iterations: Number(row.iterations),
-          createdAt: row.created_at,
-        } as AdminAuthRecord;
-      }
-    } catch {
-      // Fall through to memory store.
-    }
-  }
-
-  return adminAuthMemoryStore[0] || null;
-}
-
-async function saveAdminAuthRecord(record: AdminAuthRecord) {
-  if (customerPool) {
-    try {
-      await customerPool.query(
-        `INSERT INTO admin_credentials (email, email_hash, hash, salt, iterations, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6)
-         ON CONFLICT (email) DO UPDATE SET
-           email_hash = EXCLUDED.email_hash,
-           hash = EXCLUDED.hash,
-           salt = EXCLUDED.salt,
-           iterations = EXCLUDED.iterations,
-           created_at = EXCLUDED.created_at`,
-        [record.email, record.emailHash, record.hash, record.salt, record.iterations, record.createdAt]
-      );
-      return;
-    } catch {
-      // Fall through to memory store.
-    }
-  }
-
-  adminAuthMemoryStore[0] = record;
-}
-
-async function verifyAdminAuthRecord(email: string, passcode: string) {
-  const stored = await loadAdminAuthRecord();
-  if (!stored) return false;
-
-  const normalizedEmail = normalizeAdminEmail(email || '');
-  const normalizedPasscode = normalizeAdminPasscode(passcode || '');
-  const emailHash = sha256Hex(normalizedEmail);
-
-  if (stored.emailHash !== emailHash) return false;
-
-  const hash = deriveCredentialHash(normalizedEmail, normalizedPasscode, stored.salt, stored.iterations);
-  return stored.hash === hash;
-}
-
 async function startServer() {
   await initializeCustomerStore();
   const app = express();
@@ -645,6 +528,47 @@ async function startServer() {
   // Health
   app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', service: 'KMC Commerce Enterprise API' });
+  });
+
+  app.post('/api/admin/auth/register', async (req, res) => {
+    const { email, password } = req.body || {};
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password are required.' });
+    }
+
+    if (!supabaseAdmin) {
+      return res.status(500).json({ error: 'Admin registration service is not configured.' });
+    }
+
+    try {
+      const { data: createResult, error: createError } = await supabaseAdmin.auth.admin.createUser({
+        email: String(email),
+        password: String(password),
+      });
+
+      if (createError) {
+        return res.status(400).json({ error: createError.message });
+      }
+
+      const user = (createResult as any)?.user || createResult;
+      if (!user || !user.id) {
+        return res.status(500).json({ error: 'Failed to create admin user.' });
+      }
+
+      const { error: adminInsertError } = await supabaseAdmin.from('admins').insert({
+        user_id: user.id,
+        role: 'super_admin',
+      });
+
+      if (adminInsertError) {
+        return res.status(500).json({ error: adminInsertError.message });
+      }
+
+      return res.json({ success: true, user: { id: user.id, email: user.email }, message: 'Admin account created successfully.' });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to register admin account.';
+      return res.status(500).json({ error: message });
+    }
   });
 
   // Customer Authentication
@@ -837,31 +761,6 @@ async function startServer() {
   app.get('/api/customer/auth/customers', async (req, res) => {
     const customers = await listCustomers();
     res.json({ success: true, customers });
-  });
-
-  app.get('/api/admin/auth/record', async (req, res) => {
-    const record = await loadAdminAuthRecord();
-    res.json({ success: true, record });
-  });
-
-  app.put('/api/admin/auth/record', async (req, res) => {
-    const record = req.body as AdminAuthRecord;
-    if (!record?.email || !record?.hash || !record?.salt) {
-      return res.status(400).json({ error: 'Invalid admin credential payload.' });
-    }
-
-    await saveAdminAuthRecord(record);
-    res.json({ success: true, record });
-  });
-
-  app.post('/api/admin/auth/verify', async (req, res) => {
-    const { email, passcode } = req.body || {};
-    if (!email || !passcode) {
-      return res.status(400).json({ error: 'Email and passcode are required.' });
-    }
-
-    const valid = await verifyAdminAuthRecord(String(email), String(passcode));
-    res.json({ success: true, valid });
   });
 
   // Settings
@@ -1138,19 +1037,7 @@ async function startServer() {
     res.json(ordersData);
   });
 
-  app.get('/api/orders/:id', async (req, res) => {
-    const customerId = String(req.query.customerId || '');
-    const customerEmail = String(req.query.customerEmail || '');
-
-    if (customerId || customerEmail) {
-      const customer = customerId ? await findCustomerById(customerId) : await findCustomerByEmail(normalizeCustomerEmail(customerEmail));
-      if (!customer) return res.status(404).json({ error: 'Customer not found' });
-
-      const order = await findCustomerOrderById(customer.id, req.params.id);
-      if (!order) return res.status(404).json({ error: 'Order not found for this customer' });
-      return res.json(order);
-    }
-
+  app.get('/api/orders/:id', (req, res) => {
     const order = ordersData.find((o) => o.id.toLowerCase() === req.params.id.toLowerCase());
     if (!order) return res.status(404).json({ error: 'Order not found' });
     res.json(order);

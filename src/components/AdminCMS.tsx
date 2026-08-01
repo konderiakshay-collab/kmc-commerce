@@ -2431,7 +2431,7 @@ export const AdminCMS: React.FC<AdminCMSProps> = ({
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  📁 Select Local PDF / File
+                  Select Local PDF / File
                 </button>
                 <button
                   type="button"
@@ -2442,7 +2442,7 @@ export const AdminCMS: React.FC<AdminCMSProps> = ({
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
-                  🔗 Direct PDF / Media URL
+                  Direct PDF / Media URL
                 </button>
               </div>
 

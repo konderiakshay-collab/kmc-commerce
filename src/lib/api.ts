@@ -1,4 +1,4 @@
-import { supabase, isSupabaseConfigured } from './supabase';
+import { supabase } from './supabase';
 import {
   Product,
   Project,
@@ -10,9 +10,9 @@ import {
   PlatformSettings,
 } from '../types';
 
-function ensureSupabase() {
-  if (!isSupabaseConfigured) {
-    throw new Error('Supabase client is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment.');
+function ensureSupabase(): void {
+  if (!supabase) {
+    throw new Error('Supabase client not initialized. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
   }
 }
 

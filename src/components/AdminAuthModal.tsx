@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { ShieldCheck, Lock, KeyRound, AlertCircle, Mail } from 'lucide-react';
-import { adminAuthLogin } from '../lib/adminAuth';
+import React, { useEffect, useRef, useState } from 'react';
+import { ShieldCheck, KeyRound, AlertCircle, Mail, CheckCircle } from 'lucide-react';
+import { adminAuthLogin, adminAuthRegister } from '../lib/adminAuth';
 
 interface AdminAuthModalProps {
   isOpen: boolean;
@@ -9,106 +9,112 @@ interface AdminAuthModalProps {
 }
 
 export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({ isOpen, onClose, onSuccess }) => {
-  const [email, setEmail] = useState('admin@kapiomind.com');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [pendingUserId, setPendingUserId] = useState<string | null>(null);
+  const [isSubmitting, setSubmitting] = useState(false);
+  const mounted = useRef(true);
+
+  useEffect(() => () => { mounted.current = false; }, []);
+  useEffect(() => {
+    if (!isOpen) return;
+    setEmail(''); setPassword(''); setError(''); setSuccess('');
+    setPendingUserId(null); setSubmitting(false);
+    document.body.style.overflow = 'hidden';
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', esc);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', esc);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  const handleVerify = async (e: React.FormEvent) => {
+  async function handleVerify(e: React.FormEvent) {
     e.preventDefault();
-    if (!email.trim() || !password.trim()) {
-      setErrorMsg('Please enter the admin email and password.');
-      return;
-    }
-
-    setErrorMsg('');
-    setIsSubmitting(true);
+    if (isSubmitting) return;
+    const em = email.trim().toLowerCase();
+    if (!em || password.length < 8) { setError('Enter a valid email and password (min 8 chars).'); return; }
+    setSubmitting(true); setError(''); setSuccess(''); setPendingUserId(null);
 
     try {
-      const response = await adminAuthLogin(email.trim(), password);
-      if (response.success) {
-        setEmail('admin@kapiomind.com');
-        setPassword('');
-        setErrorMsg('');
-        onSuccess();
+      const r = await adminAuthLogin(em, password);
+      if (r.success) {
+        setSuccess('Authenticated successfully.');
+        onSuccess(); onClose();
       } else {
-        setErrorMsg(response.message || 'Admin authentication failed.');
+        setError(r.message || 'Authentication failed.');
+        if (r.userId) setPendingUserId(r.userId);
       }
-    } catch (error) {
-      setErrorMsg(error instanceof Error ? error.message : 'Admin authentication failed.');
+    } catch (err: any) {
+      setError(err?.message || 'Authentication failed.');
     } finally {
-      setIsSubmitting(false);
+      if (mounted.current) setSubmitting(false);
     }
-  };
+  }
+
+  async function handleRegister() {
+    if (isSubmitting) return;
+    const em = email.trim().toLowerCase();
+    if (!em || password.length < 8) { setError('Enter a valid email and password (min 8 chars).'); return; }
+    setSubmitting(true); setError(''); setSuccess('');
+
+    try {
+      const r = await adminAuthRegister(em, password);
+      if (r.success) {
+        setSuccess(r.message || 'Admin account created.');
+        setPendingUserId(r.manualApprovalRequired ? (r.userId ?? null) : null);
+      } else setError(r.message || 'Registration failed.');
+    } catch (err: any) {
+      setError(err?.message || 'Registration failed.');
+    } finally {
+      if (mounted.current) setSubmitting(false);
+    }
+  }
+
+  async function copySQL() {
+    if (!pendingUserId) return;
+    const sql = `INSERT INTO admins (user_id, role)
+VALUES ('${pendingUserId}','super_admin')
+ON CONFLICT (user_id)
+DO UPDATE SET role=EXCLUDED.role;`;
+    try {
+      await navigator.clipboard.writeText(sql);
+      setSuccess('SQL copied to clipboard.');
+    } catch {
+      setError('Clipboard permission denied.');
+    }
+  }
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 text-white shadow-2xl relative overflow-hidden">
-        <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/10 rounded-full blur-2xl -mr-10 -mt-10 pointer-events-none"></div>
-
-        <div className="flex items-center space-x-3 mb-4">
-          <div className="w-12 h-12 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-center justify-center text-amber-400">
-            <ShieldCheck className="w-6 h-6" />
-          </div>
-          <div>
-            <h3 className="text-lg font-bold font-mono tracking-tight text-white">Admin Authentication</h3>
-            <p className="text-xs text-slate-400">Sign in with your Supabase admin account.</p>
-          </div>
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-slate-900 rounded-2xl w-full max-w-md p-6 text-white" onClick={e => e.stopPropagation()}>
+        <div className="flex gap-3 mb-5">
+          <ShieldCheck className="text-amber-400" />
+          <div><h2 className="font-bold">Admin Authentication</h2></div>
         </div>
 
-        {errorMsg && (
-          <div className="mb-4 bg-rose-500/10 border border-rose-500/30 text-rose-300 p-3 rounded-xl text-xs flex items-start space-x-2">
-            <AlertCircle className="w-4 h-4 text-rose-400 mt-0.5 flex-shrink-0" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
+        {error && <div className="mb-3 p-3 rounded bg-red-900/30 border border-red-500 flex gap-2"><AlertCircle size={18} /><span>{error}</span></div>}
+        {success && <div className="mb-3 p-3 rounded bg-green-900/30 border border-green-500 flex gap-2"><CheckCircle size={18} /><span>{success}</span></div>}
+
+        {pendingUserId && <div className="mb-3 p-3 rounded border border-amber-600">
+          <div className="font-mono text-xs break-all">{pendingUserId}</div>
+          <button onClick={copySQL} className="mt-2 w-full bg-amber-500 text-black rounded p-2">Copy SQL</button>
+        </div>}
 
         <form onSubmit={handleVerify} className="space-y-4">
-          <div>
-            <label className="block text-xs font-mono text-slate-300 mb-1.5">Admin Email</label>
-            <div className="relative">
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter admin email..."
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm font-mono text-white placeholder:text-slate-600 focus:outline-none focus:border-amber-400"
-                autoFocus
-              />
-              <Mail className="absolute right-3 top-3.5 w-4 h-4 text-slate-500" />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-mono text-slate-300 mb-1.5">Password</label>
-            <div className="relative">
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your password..."
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-sm font-mono text-white placeholder:text-slate-600 focus:outline-none focus:border-amber-400"
-              />
-            </div>
-          </div>
-
-          <div className="flex space-x-3 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-mono text-xs py-2.5 rounded-xl transition-colors font-bold"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="flex-1 bg-amber-500 hover:bg-amber-400 text-slate-950 font-mono text-xs py-2.5 rounded-xl transition-colors font-bold flex items-center justify-center space-x-1.5 shadow-lg shadow-amber-500/20 disabled:opacity-50"
-            >
-              <KeyRound className="w-4 h-4" />
-              <span>{isSubmitting ? 'Signing In...' : 'Authenticate'}</span>
+          <input className="w-full p-3 rounded bg-slate-950" placeholder="Admin email"
+            value={email} onChange={e => setEmail(e.target.value)} />
+          <input type="password" className="w-full p-3 rounded bg-slate-950" placeholder="Password"
+            value={password} onChange={e => setPassword(e.target.value)} />
+          <button type="button" onClick={handleRegister} className="w-full bg-blue-600 rounded p-3">Register Admin</button>
+          <div className="flex gap-2">
+            <button type="button" onClick={onClose} className="flex-1 bg-slate-700 rounded p-3">Cancel</button>
+            <button type="submit" disabled={isSubmitting} className="flex-1 bg-amber-500 text-black rounded p-3">
+              {isSubmitting ? 'Please wait...' : 'Authenticate'}
             </button>
           </div>
         </form>

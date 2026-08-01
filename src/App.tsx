@@ -13,6 +13,7 @@ import {
 import { api } from './lib/api';
 import { adminAuthLogout, isCurrentUserAdmin } from './lib/adminAuth';
 import { supabase } from './lib/supabase';
+import { INITIAL_PRODUCTS, INITIAL_PROJECTS, INITIAL_COMPONENTS, INITIAL_COMPATIBILITY_RULES, INITIAL_CATEGORIES, INITIAL_ORDERS, INITIAL_MEDIA_ASSETS } from './data/initialData';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { HomeView } from './components/HomeView';
@@ -322,7 +323,7 @@ export default function App() {
 
     restoreSession();
 
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const authListener = supabase.auth.onAuthStateChange((_event, session) => {
       if (session?.user) {
         const currentUser = {
           id: session.user.id,
@@ -341,7 +342,7 @@ export default function App() {
     });
 
     return () => {
-      authListener?.subscription?.unsubscribe?.();
+      authListener?.data?.subscription?.unsubscribe?.();
     };
   }, []);
 
