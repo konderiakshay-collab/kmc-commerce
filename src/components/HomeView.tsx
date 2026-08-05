@@ -43,7 +43,58 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   return (
     <div className="space-y-16 py-8">
-      {/* HERO SECTION */}
+        {/* FEATURED CATEGORIES GRID */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between mb-6">
+          <div>
+            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+              Featured Engineering Categories
+            </h2>
+            <p className="text-xs font-mono text-slate-500 mt-0.5">
+              Microcontrollers, sensors, communication, displays, and STEM kits
+            </p>
+          </div>
+          <button
+            onClick={() => setActiveTab('categories')}
+            className="text-xs font-mono font-bold text-blue-600 hover:underline flex items-center space-x-1"
+          >
+            <span>View All Categories</span>
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+          {categories.map((cat) => (
+            <div
+              key={cat.id}
+              onClick={() => {
+                setSelectedCategory(cat.name);
+                setActiveTab('products');
+              }}
+              className="bg-white p-5 rounded-2xl border border-slate-200 hover:border-blue-400 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
+            >
+              <div>
+                <div className="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-blue-600 mb-3 group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                  <Cpu className="w-5 h-5" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-900 mb-1 group-hover:text-blue-600 transition-colors">
+                  {cat.name}
+                </h3>
+                <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
+                  {cat.description}
+                </p>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-mono text-slate-400">
+                <span>{cat.itemCount} items</span>
+                <ArrowRight className="w-3.5 h-3.5 text-blue-600 opacity-0 group-hover:opacity-100 transition-opacity" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+       {/* HERO SECTION */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-slate-900 text-white rounded-3xl p-8 sm:p-12 lg:p-16 border border-slate-800 shadow-2xl relative overflow-hidden">
           <div className="relative z-10 max-w-3xl">
@@ -112,57 +163,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </div>
       </section>
 
-      {/* FEATURED CATEGORIES GRID */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-              Featured Engineering Categories
-            </h2>
-            <p className="text-xs font-mono text-slate-500 mt-0.5">
-              Microcontrollers, sensors, communication, displays, and STEM kits
-            </p>
-          </div>
-          <button
-            onClick={() => setActiveTab('categories')}
-            className="text-xs font-mono font-bold text-blue-600 hover:underline flex items-center space-x-1"
-          >
-            <span>View All Categories</span>
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-          {categories.map((cat) => (
-            <div
-              key={cat.id}
-              onClick={() => {
-                setSelectedCategory(cat.name);
-                setActiveTab('products');
-              }}
-              className="bg-white p-5 rounded-2xl border border-slate-200 hover:border-blue-400 hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between"
-            >
-              <div>
-                <div className="w-10 h-10 bg-slate-100 rounded-xl flex items-center justify-center text-blue-600 mb-3 group-hover:bg-blue-600 group-hover:text-white transition-colors">
-                  <Cpu className="w-5 h-5" />
-                </div>
-                <h3 className="text-sm font-bold text-slate-900 mb-1 group-hover:text-blue-600 transition-colors">
-                  {cat.name}
-                </h3>
-                <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">
-                  {cat.description}
-                </p>
-              </div>
-
-              <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-mono text-slate-400">
-                <span>{cat.itemCount} items</span>
-                <ArrowRight className="w-3.5 h-3.5 text-blue-600 opacity-0 group-hover:opacity-100 transition-opacity" />
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
       {/* POPULAR PRODUCTS SECTION */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between mb-6">
@@ -194,10 +194,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
           ))}
         </div>
       </section>
-
-      {/* STEM BUILDER PROMO BANNER */}
+      
+           {/* STEM BUILDER PROMO BANNER */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 text-white rounded-3xl p-8 sm:p-10 border border-slate-800 shadow-xl flex flex-col md:flex-row items-center justify-between gap-8">
+        <div className="bg-gradient-to-r from-slate-900 via-blue-950 to-slate-900 text-white rounded-2xl p-6 sm:p-8 border border-slate-800 shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 sm:gap-8">
           <div className="max-w-xl">
             <span className="px-3 py-1 bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-mono font-bold rounded-full uppercase tracking-wider mb-3 inline-block">
               PCPartPicker for Engineering
@@ -225,36 +225,38 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* FEATURED PROJECTS MARKETPLACE */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between mb-8">
           <div>
-            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+            <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
               Multi-Stage Engineering Capstone Projects
             </h2>
-            <p className="text-xs font-mono text-slate-500 mt-0.5">
+            <p className="text-xs font-mono text-slate-500 mt-1">
               Turnkey academic and industrial project packs with synopsis, code, PCB GERBER & hardware kits
             </p>
           </div>
           <button
             onClick={() => setActiveTab('projects')}
-            className="text-xs font-mono font-bold text-blue-600 hover:underline flex items-center space-x-1"
+            className="text-xs font-mono font-bold text-blue-600 hover:underline flex items-center space-x-1 whitespace-nowrap ml-4"
           >
-            <span>Explore All Projects</span>
+            <span>Explore All</span>
             <ChevronRight className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8">
           {featuredProjects.map((proj) => (
-            <ProjectCard key={proj.id} project={proj} onSelect={onSelectProject} />
+            <div key={proj.id} className="transform transition-all hover:scale-105">
+              <ProjectCard project={proj} onSelect={onSelectProject} />
+            </div>
           ))}
         </div>
       </section>
 
       {/* INSTITUTIONAL & LAB SOLUTIONS */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-slate-50 rounded-2xl p-8 border border-slate-200">
-          <div className="max-w-2xl mb-8">
-            <div className="flex items-center space-x-2 text-blue-600 font-mono text-xs font-bold uppercase tracking-wider mb-1">
+        <div className="bg-slate-50 rounded-2xl p-6 sm:p-8 border border-slate-200">
+          <div className="max-w-2xl mb-6 sm:mb-8">
+            <div className="flex items-center space-x-2 text-blue-600 font-mono text-xs font-bold uppercase tracking-wider mb-2">
               <Building className="w-4 h-4" />
               <span>For Universities, Engineering Colleges & R&D Labs</span>
             </div>
