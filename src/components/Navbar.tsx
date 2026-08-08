@@ -3,14 +3,9 @@ import {
   Search,
   ShoppingBag,
   Cpu,
-  Boxes,
-  Compass,
-  Layers,
   Truck,
   X,
   ArrowRight,
-  ExternalLink,
-  MessageSquare,
 } from 'lucide-react';
 import { CartItem, Product, Project } from '../types';
 
@@ -55,7 +50,10 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
 
-  const cartCount = cartItems.reduce((acc, item) => acc + item.quantity, 0);
+  const cartCount = cartItems.reduce(
+    (acc, item) => acc + item.quantity,
+    0
+  );
 
   const filteredProducts = searchQuery.trim()
     ? products.filter(
@@ -70,7 +68,9 @@ export const Navbar: React.FC<NavbarProps> = ({
     ? projects.filter(
         (p) =>
           p.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          p.technology.some((t) => t.toLowerCase().includes(searchQuery.toLowerCase()))
+          p.technology.some((t) =>
+            t.toLowerCase().includes(searchQuery.toLowerCase())
+          )
       )
     : [];
 
@@ -80,207 +80,368 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   const homeMenuItems = [
-    { label: 'Products', action: () => handleNavSelect('products') },
-    { label: 'Projects', action: () => handleNavSelect('projects') },
-    { label: 'Categories', action: () => handleNavSelect('categories') },
+    {
+      label: 'Products',
+      action: () => handleNavSelect('products'),
+    },
+    {
+      label: 'Projects',
+      action: () => handleNavSelect('projects'),
+    },
+    {
+      label: 'Categories',
+      action: () => handleNavSelect('categories'),
+    },
   ];
 
   return (
     <>
-      {/* Main Navigation Bar */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-md shadow-sm">
-        <div className="mx-auto max-w-7xl px-4 py-3 sm:px-6 lg:px-8">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex cursor-pointer items-center space-x-3" onClick={() => setActiveTab('home')}>
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 text-lg font-bold text-white shadow-md">
-                  K
-                </div>
-                <div>
-                  <div className="font-mono text-base font-bold leading-none tracking-tight text-slate-900">
-                    KMC COMMERCE
-                  </div>
-                  <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-blue-600">
-                    Engineering Platform
-                  </div>
-                </div>
+      {/* ================= NAVBAR ================= */}
+      <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 shadow-sm backdrop-blur-xl">
+        <div className="mx-auto max-w-[1500px] px-4 sm:px-6 lg:px-8">
+          <div className="flex min-h-[72px] items-center gap-3">
+
+            {/* ================= LOGO ================= */}
+            <div
+              className="group flex shrink-0 cursor-pointer items-center gap-3"
+              onClick={() => setActiveTab('home')}
+            >
+              <div className="relative flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl bg-gradient-to-br from-blue-600 via-blue-500 to-cyan-500 text-lg font-black text-white shadow-md shadow-blue-500/20 transition duration-300 group-hover:scale-105 group-hover:shadow-lg group-hover:shadow-blue-500/30">
+                K
               </div>
 
-              <nav className="hidden items-center gap-1 lg:flex">
-                <div className="relative">
-                  <button
-                    onClick={() => setOpenMenu(openMenu === 'home' ? null : 'home')}
-                    className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${
-                      activeTab === 'home' || openMenu === 'home'
-                        ? 'bg-blue-600 text-white shadow-sm'
-                        : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-                    }`}
-                  >
-                    Home
-                  </button>
-                  {openMenu === 'home' && (
-                    <div className="absolute left-0 top-full mt-2 w-56 rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
-                      {homeMenuItems.map((entry) => (
-                        <button
-                          key={entry.label}
-                          onClick={entry.action}
-                          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-700 transition hover:bg-slate-100 hover:text-slate-900"
-                        >
-                          <span>{entry.label}</span>
-                          <ArrowRight className="h-4 w-4" />
-                        </button>
-                      ))}
-                    </div>
-                  )}
+              <div className="hidden sm:block">
+                <div className="font-mono text-[15px] font-bold tracking-tight text-slate-900">
+                  KMC COMMERCE
                 </div>
 
-              </nav>
+                <div className="mt-1 text-[9px] font-bold uppercase tracking-[0.22em] text-blue-600">
+                  Engineering Platform
+                </div>
+              </div>
             </div>
 
-            <div className="flex flex-1 items-center justify-end gap-2">
+            {/* ================= HOME ================= */}
+            <nav className="hidden lg:block">
+              <div className="relative">
+                <button
+                  onClick={() =>
+                    setOpenMenu(openMenu === 'home' ? null : 'home')
+                  }
+                  className={`rounded-xl px-4 py-2.5 text-sm font-bold transition-all duration-200 ${
+                    activeTab === 'home' || openMenu === 'home'
+                      ? 'bg-blue-600 text-white shadow-md shadow-blue-600/20'
+                      : 'text-slate-700 hover:bg-slate-100 hover:text-blue-600'
+                  }`}
+                >
+                  Home
+                </button>
+
+                {openMenu === 'home' && (
+                  <div className="absolute left-0 top-full mt-3 w-56 overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-900/10">
+                    {homeMenuItems.map((entry) => (
+                      <button
+                        key={entry.label}
+                        onClick={entry.action}
+                        className="group flex w-full items-center justify-between rounded-xl px-3 py-3 text-left text-sm font-medium text-slate-700 transition hover:bg-blue-50 hover:text-blue-600"
+                      >
+                        <span>{entry.label}</span>
+
+                        <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </nav>
+
+            {/* ================= SEARCH ================= */}
+            <div className="min-w-0 flex-1">
               <button
                 onClick={() => setIsSearchOpen(true)}
-                className="flex h-11 flex-1 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 text-left shadow-sm transition hover:border-blue-400 hover:bg-white"
+                className="group flex h-11 w-full items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-4 text-left shadow-sm transition-all duration-200 hover:border-blue-300 hover:bg-white hover:shadow-md"
                 title="Search Components & Projects"
               >
-                <Search className="h-4 w-4 text-slate-500" />
-                <span className="flex-1 text-sm text-slate-500">Search products, projects, STEM kits...</span>
-                <span className="rounded-md bg-slate-200 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-600">
-                  Fast
+                <Search className="h-[18px] w-[18px] shrink-0 text-slate-400 transition group-hover:text-blue-500" />
+
+                <span className="min-w-0 flex-1 truncate text-sm text-slate-500">
+                  Search products, projects & kits...
+                </span>
+
+                <span className="hidden rounded-md border border-slate-200 bg-white px-2 py-1 text-[9px] font-bold uppercase tracking-[0.18em] text-slate-500 shadow-sm sm:block">
+                  FAST
                 </span>
               </button>
-
-              <button
-                onClick={() => setActiveTab('stem-builder')}
-                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition ${
-                  activeTab === 'stem-builder'
-                    ? 'border-amber-300 bg-amber-500 text-slate-950 shadow-sm'
-                    : 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'
-                }`}
-              >
-                <Cpu className="h-4 w-4" />
-                <span>Stem Builder</span>
-              </button>
-
-              {customerUser ? (
-                <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">
-                  <span className="hidden md:inline">Hi, {customerUser.name}</span>
-                  <button onClick={onCustomerLogout} className="text-xs font-bold text-emerald-800 hover:underline">
-                    Logout
-                  </button>
-                </div>
-              ) : (
-                <button
-                  onClick={onOpenCustomerAuth}
-                  className="rounded-xl border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700 transition hover:bg-blue-100"
-                >
-                  Customer Login
-                </button>
-              )}
-
-              <button
-                onClick={() => setIsOrderTrackerOpen(true)}
-                className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-blue-400 hover:text-blue-600"
-                title="Track Order Status"
-              >
-                <Truck className="h-4 w-4" />
-                <span className="hidden md:inline">Track</span>
-              </button>
-
-              <button
-                onClick={() => setIsCartOpen(true)}
-                className="relative flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-700 transition hover:border-blue-400 hover:text-blue-600"
-              >
-                <ShoppingBag className="h-5 w-5" />
-                {cartCount > 0 && (
-                  <span className="rounded-full bg-orange-500 px-1.5 py-0.2 text-[11px] font-bold text-white font-mono">
-                    {cartCount}
-                  </span>
-                )}
-              </button>
             </div>
+
+            {/* ================= STEM BUILDER ================= */}
+            <button
+              onClick={() => setActiveTab('stem-builder')}
+              className={`hidden items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-bold transition-all duration-200 md:flex ${
+                activeTab === 'stem-builder'
+                  ? 'border-amber-400 bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                  : 'border-amber-200 bg-amber-50 text-amber-700 hover:border-amber-300 hover:bg-amber-100'
+              }`}
+            >
+              <Cpu className="h-4 w-4" />
+              <span>STEM Builder</span>
+            </button>
+
+           {/* ================= USER ================= */}
+{customerUser ? (
+  <div className="relative hidden md:block">
+
+    {/* Profile Button */}
+    <button
+      onClick={() =>
+        setOpenMenu(openMenu === 'customer' ? null : 'customer')
+      }
+      className={`
+        flex items-center gap-2.5 rounded-xl border px-3.5 py-2
+        transition-all duration-200
+        ${
+          openMenu === 'customer'
+            ? 'border-blue-200 bg-blue-50 shadow-sm'
+            : 'border-slate-200 bg-white hover:border-blue-200 hover:bg-slate-50'
+        }
+      `}
+    >
+      {/* Avatar */}
+      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-cyan-500 text-white shadow-sm">
+        <User className="h-4 w-4" />
+      </div>
+
+      {/* Name */}
+      <div className="max-w-[110px] text-left">
+        <p className="truncate text-xs font-bold text-slate-900">
+          {customerUser.name}
+        </p>
+
+        <p className="text-[9px] font-medium uppercase tracking-wider text-emerald-600">
+          Customer
+        </p>
+      </div>
+
+      <ChevronDown
+        className={`h-4 w-4 text-slate-400 transition-transform duration-200 ${
+          openMenu === 'customer' ? 'rotate-180 text-blue-500' : ''
+        }`}
+      />
+    </button>
+
+    {/* Profile Dropdown */}
+    {openMenu === 'customer' && (
+      <div className="absolute right-0 top-full mt-3 w-64 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl shadow-slate-900/10">
+
+        {/* User Info */}
+        <div className="border-b border-slate-100 bg-slate-50/80 px-4 py-4">
+          <div className="flex items-center gap-3">
+
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 text-white shadow-sm">
+              <User className="h-5 w-5" />
+            </div>
+
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold text-slate-900">
+                {customerUser.name}
+              </p>
+
+              <p className="truncate text-xs text-slate-500">
+                {customerUser.email}
+              </p>
+            </div>
+
           </div>
         </div>
 
-        <div className="flex items-center justify-around gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-slate-600 lg:hidden">
+        {/* Account Label */}
+        <div className="px-2 py-2">
+          <div className="px-3 py-1.5 text-[9px] font-bold uppercase tracking-[0.18em] text-slate-400">
+            Account
+          </div>
+
+          {/* Logout */}
           <button
-            onClick={() => setOpenMenu(openMenu === 'home' ? null : 'home')}
-            className={activeTab === 'home' || openMenu === 'home' ? 'text-blue-600' : ''}
+            onClick={() => {
+              onCustomerLogout();
+              setOpenMenu(null);
+            }}
+            className="group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold text-slate-700 transition hover:bg-red-50 hover:text-red-600"
+          >
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-500 transition group-hover:bg-red-100 group-hover:text-red-600">
+              <LogOut className="h-4 w-4" />
+            </div>
+
+            <span>Logout</span>
+          </button>
+        </div>
+
+      </div>
+    )}
+  </div>
+) : (
+  <button
+    onClick={onOpenCustomerAuth}
+    className="hidden rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-bold text-blue-700 transition-all duration-200 hover:border-blue-300 hover:bg-blue-100 hover:shadow-sm md:block"
+  >
+    Customer Login
+  </button>
+)}
+
+            {/* ================= TRACK ================= */}
+            <button
+              onClick={() => setIsOrderTrackerOpen(true)}
+              className="flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-bold text-slate-700 shadow-sm transition-all duration-200 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600"
+              title="Track Order Status"
+            >
+              <Truck className="h-[18px] w-[18px]" />
+
+              <span className="hidden xl:inline">
+                Track
+              </span>
+            </button>
+
+            {/* ================= CART ================= */}
+            <button
+              onClick={() => setIsCartOpen(true)}
+              className="relative flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-700 shadow-sm transition-all duration-200 hover:border-blue-300 hover:bg-blue-50 hover:text-blue-600"
+              title="Shopping Cart"
+            >
+              <ShoppingBag className="h-[19px] w-[19px]" />
+
+              {cartCount > 0 && (
+                <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-orange-500 px-1 text-[10px] font-bold text-white shadow-sm">
+                  {cartCount}
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* ================= MOBILE NAV ================= */}
+        <div className="flex items-center justify-around gap-2 border-t border-slate-200 bg-slate-50/90 px-3 py-2.5 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500 lg:hidden">
+          <button
+            onClick={() =>
+              setOpenMenu(openMenu === 'home' ? null : 'home')
+            }
+            className={`transition ${
+              activeTab === 'home' || openMenu === 'home'
+                ? 'text-blue-600'
+                : 'hover:text-blue-600'
+            }`}
           >
             Home
           </button>
+
           <button
             onClick={() => {
               setActiveTab('products');
               setSelectedCategory('');
               setOpenMenu(null);
             }}
-            className={activeTab === 'products' ? 'text-blue-600' : ''}
+            className={`transition ${
+              activeTab === 'products'
+                ? 'text-blue-600'
+                : 'hover:text-blue-600'
+            }`}
           >
             Products
           </button>
+
           <button
             onClick={() => {
               setActiveTab('projects');
               setOpenMenu(null);
             }}
-            className={activeTab === 'projects' ? 'text-blue-600' : ''}
+            className={`transition ${
+              activeTab === 'projects'
+                ? 'text-blue-600'
+                : 'hover:text-blue-600'
+            }`}
           >
             Projects
           </button>
+
           <button
             onClick={() => {
               setActiveTab('categories');
               setOpenMenu(null);
             }}
-            className={activeTab === 'categories' ? 'text-blue-600' : ''}
+            className={`transition ${
+              activeTab === 'categories'
+                ? 'text-blue-600'
+                : 'hover:text-blue-600'
+            }`}
           >
             Categories
           </button>
+
           <button
             onClick={() => setActiveTab('stem-builder')}
-            className={activeTab === 'stem-builder' ? 'text-amber-600' : ''}
+            className={`transition ${
+              activeTab === 'stem-builder'
+                ? 'text-amber-600'
+                : 'hover:text-amber-600'
+            }`}
           >
-            Stem Builder
+            STEM Builder
           </button>
         </div>
       </header>
 
-      {/* Instant Search Modal Popover */}
+      {/* ================= SEARCH MODAL ================= */}
       {isSearchOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-start justify-center pt-16 px-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-2xl w-full border border-slate-200 overflow-hidden">
-            <div className="p-4 border-b border-slate-200 flex items-center space-x-3 bg-slate-50">
-              <Search className="w-5 h-5 text-slate-400" />
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/60 px-4 pt-16 backdrop-blur-md">
+          <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+            
+            {/* Search Header */}
+            <div className="flex items-center gap-3 border-b border-slate-200 bg-slate-50 px-4 py-4">
+              <Search className="h-5 w-5 text-slate-400" />
+
               <input
                 type="text"
                 autoFocus
                 placeholder="Search ESP32, LiDAR, Solar Tracker, STEM Kit, SKU..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-transparent border-none text-slate-900 focus:outline-none text-sm placeholder:text-slate-400 font-sans"
+                className="w-full border-none bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-400"
               />
+
               <button
-                onClick={() => setIsSearchOpen(false)}
-                className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-200"
+                onClick={() => {
+                  setIsSearchOpen(false);
+                  setSearchQuery('');
+                }}
+                className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-200 hover:text-slate-700"
               >
-                <X className="w-5 h-5" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
-            <div className="p-4 max-h-96 overflow-y-auto divide-y divide-slate-100">
+            {/* Search Results */}
+            <div className="max-h-96 divide-y divide-slate-100 overflow-y-auto p-4">
+              
               {!searchQuery.trim() && (
-                <div className="text-center py-8 text-slate-400 text-xs font-mono">
-                  Type component name, SKU, or project topic above...
+                <div className="py-10 text-center">
+                  <Search className="mx-auto mb-3 h-8 w-8 text-slate-300" />
+
+                  <p className="text-sm font-medium text-slate-500">
+                    Search engineering components & projects
+                  </p>
+
+                  <p className="mt-1 text-xs text-slate-400">
+                    Try ESP32, Arduino, LiDAR, robotics...
+                  </p>
                 </div>
               )}
 
-              {/* Products Results */}
+              {/* Products */}
               {filteredProducts.length > 0 && (
                 <div className="py-2">
-                  <div className="text-[11px] font-mono uppercase font-bold text-slate-400 mb-2">
+                  <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
                     Products ({filteredProducts.length})
                   </div>
+
                   <div className="space-y-1">
                     {filteredProducts.map((p) => (
                       <div
@@ -289,26 +450,34 @@ export const Navbar: React.FC<NavbarProps> = ({
                           onSelectProduct(p);
                           setIsSearchOpen(false);
                         }}
-                        className="p-2.5 rounded-lg hover:bg-blue-50 cursor-pointer flex items-center justify-between group transition-colors"
+                        className="group flex cursor-pointer items-center justify-between rounded-xl p-3 transition hover:bg-blue-50"
                       >
-                        <div className="flex items-center space-x-3">
+                        <div className="flex min-w-0 items-center gap-3">
                           <img
                             src={p.images[0]}
                             alt={p.name}
-                            className="w-10 h-10 object-cover rounded border border-slate-200"
+                            className="h-11 w-11 shrink-0 rounded-lg border border-slate-200 object-cover"
                           />
-                          <div>
-                            <div className="text-sm font-semibold text-slate-900 group-hover:text-blue-600">
+
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-bold text-slate-900 group-hover:text-blue-600">
                               {p.name}
                             </div>
-                            <div className="text-xs font-mono text-slate-400">
-                              SKU: {p.sku} | {p.category}
+
+                            <div className="mt-1 text-xs text-slate-400">
+                              SKU: {p.sku} · {p.category}
                             </div>
                           </div>
                         </div>
-                        <div className="text-right">
-                          <div className="text-sm font-bold font-mono text-slate-900">₹{p.price}</div>
-                          <div className="text-[10px] text-emerald-600 font-medium">In Stock ({p.stock})</div>
+
+                        <div className="ml-3 shrink-0 text-right">
+                          <div className="font-mono text-sm font-bold text-slate-900">
+                            ₹{p.price}
+                          </div>
+
+                          <div className="text-[10px] font-semibold text-emerald-600">
+                            In Stock · {p.stock}
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -316,12 +485,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </div>
               )}
 
-              {/* Projects Results */}
+              {/* Projects */}
               {filteredProjects.length > 0 && (
                 <div className="py-2">
-                  <div className="text-[11px] font-mono uppercase font-bold text-slate-400 mb-2">
+                  <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
                     Engineering Projects ({filteredProjects.length})
                   </div>
+
                   <div className="space-y-1">
                     {filteredProjects.map((proj) => (
                       <div
@@ -330,39 +500,51 @@ export const Navbar: React.FC<NavbarProps> = ({
                           onSelectProject(proj);
                           setIsSearchOpen(false);
                         }}
-                        className="p-2.5 rounded-lg hover:bg-amber-50 cursor-pointer flex items-center justify-between group transition-colors"
+                        className="group flex cursor-pointer items-center justify-between rounded-xl p-3 transition hover:bg-amber-50"
                       >
-                        <div className="flex items-center space-x-3">
+                        <div className="flex min-w-0 items-center gap-3">
                           <img
                             src={proj.demoImages[0]}
                             alt={proj.title}
-                            className="w-10 h-10 object-cover rounded border border-slate-200"
+                            className="h-11 w-11 shrink-0 rounded-lg border border-slate-200 object-cover"
                           />
-                          <div>
-                            <div className="text-sm font-semibold text-slate-900 group-hover:text-amber-700">
+
+                          <div className="min-w-0">
+                            <div className="truncate text-sm font-bold text-slate-900 group-hover:text-amber-700">
                               {proj.title}
                             </div>
-                            <div className="text-xs text-slate-500 font-mono">
+
+                            <div className="mt-1 truncate text-xs text-slate-500">
                               Tech: {proj.technology.slice(0, 3).join(', ')}
                             </div>
                           </div>
                         </div>
-                        <div className="text-right">
-                          <span className="px-2 py-0.5 text-[10px] font-mono bg-slate-100 text-slate-700 rounded font-semibold">
-                            {proj.difficulty}
-                          </span>
-                        </div>
+
+                        <span className="ml-3 shrink-0 rounded-md bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">
+                          {proj.difficulty}
+                        </span>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
 
-              {searchQuery.trim() && filteredProducts.length === 0 && filteredProjects.length === 0 && (
-                <div className="text-center py-8 text-slate-500 text-sm">
-                  No matching components or engineering projects found for "{searchQuery}".
-                </div>
-              )}
+              {/* No Results */}
+              {searchQuery.trim() &&
+                filteredProducts.length === 0 &&
+                filteredProjects.length === 0 && (
+                  <div className="py-10 text-center">
+                    <Search className="mx-auto mb-3 h-8 w-8 text-slate-300" />
+
+                    <p className="text-sm font-semibold text-slate-600">
+                      No results found
+                    </p>
+
+                    <p className="mt-1 text-xs text-slate-400">
+                      Try another component, SKU, or project name.
+                    </p>
+                  </div>
+                )}
             </div>
           </div>
         </div>
